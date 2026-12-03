@@ -163,7 +163,7 @@ function Nav({ hash }: { hash: string }) {
   return (
     <header className="topbar">
       <nav className="in" aria-label="Main">
-        <a className="brand" href="#">BCA Toilet Checks</a>
+        <a className="brand" href="#">H3 BCA WC Compliance</a>
         <div className="tabs">
           {PAGES.map(([h, text]) => (
             <a key={h} href={h || "#"} aria-current={hash === h ? "page" : undefined}>{text}</a>

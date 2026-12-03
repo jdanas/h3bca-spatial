@@ -12,6 +12,8 @@ Measures five BCA 2025 Chapter 5 checks from ordinary photos of an accessible to
 | 04 Soap control height | 5.8.3.1(b)(ii) | 1051 ± 54 mm | 900–1200 | pass |
 | 05 Horizontal grab bar above seat | 5.8.2.1(b) | 294 ± 12 mm | 280–300 | pass, **near threshold** |
 
+Prebuilt 3D model, results and evidence for this dataset: `h3bca-outputs.zip` in the [v0.1.0 release](https://github.com/jdanas/h3bca-spatial/releases/tag/v0.1.0) (`out/` is not in git).
+
 "Near threshold" means the value ± u crosses a limit, so the outcome rests on the point estimate. Read 01 and 05 as unresolved at this accuracy, not as clear passes.
 
 ## Run
@@ -96,6 +98,7 @@ photos ─► 3a YOLOE masks ─► 3b vote mask labels onto 3D points (≥ 2 vi
 
 ### 4. 3D model: format, scale, method
 
+- **Prebuilt copy:** `h3bca-outputs.zip` in the [v0.1.0 release](https://github.com/jdanas/h3bca-spatial/releases/tag/v0.1.0) contains the model (`model/`) and the results and evidence (`results/`), as written by `python run.py` with the code at tag v0.1.0.
 - **Model:** `out/colmap/sparse/0/` in COLMAP binary format (cameras, images, points3D). It has 115 of 116 photos registered, 5,365 sparse points, 1.25 px mean reprojection error and one shared OPENCV camera.
   - Method: SIFT features (1600 px, 4096 per image), exhaustive matching, then GLOMAP global mapping via pycolmap.
   - Incremental mapping split this dataset into two models (99 + 23 photos), which is why GLOMAP was chosen. On the 99 shared photos the two agree to 0.04% of the scene span.

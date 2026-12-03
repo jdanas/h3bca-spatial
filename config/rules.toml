@@ -6,6 +6,7 @@ k_sigma = 1.0   # decision interval = value ± k_sigma * u. Fully inside -> pass
 
 [[check]]
 id = "01_wc_centreline_to_side_wall"
+description = "The toilet's centreline must be 460–480 mm from the side wall."
 clause = "5.8.6.1(a)"
 title = "WC centreline to side wall"
 elements = ["water closet (WC)", "side wall"]
@@ -14,6 +15,7 @@ max_mm = 480
 
 [[check]]
 id = "02_wc_front_to_rear_wall"
+description = "The front edge of the toilet must be at least 750 mm from the wall behind it."
 clause = "5.8.6.1(b)"
 title = "Depth of toilet bowl (front edge to finished rear wall)"
 elements = ["water closet (WC)", "rear wall"]
@@ -21,6 +23,7 @@ min_mm = 750
 
 [[check]]
 id = "03_flush_control_height"
+description = "The flush button must be 800–1100 mm above the floor."
 clause = "5.8.6.1(f)(ii)"
 title = "Flush control height above finished floor"
 elements = ["flush control", "floor"]
@@ -29,6 +32,7 @@ max_mm = 1100
 
 [[check]]
 id = "04_soap_control_height"
+description = "The soap dispenser's push-pad must be 900–1200 mm above the floor."
 clause = "5.8.3.1(b)(ii)"
 title = "Soap dispenser operable control height above finished floor"
 elements = ["soap dispenser", "floor"]
@@ -37,6 +41,7 @@ max_mm = 1200
 
 [[check]]
 id = "05_bar_above_seat"
+description = "The horizontal grab bar must sit 280–300 mm above the toilet seat."
 clause = "5.8.2.1(b)"
 title = "Horizontal grab bar centreline above WC seat"
 elements = ["horizontal grab bar", "WC seat"]

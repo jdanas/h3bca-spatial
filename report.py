@@ -199,7 +199,7 @@ def run(rules, ds, model_dir, seg_dir, geo_dir, out):
         lo, hi = ck.get("min_mm"), ck.get("max_mm")
         outcome, near, margin = judge(m["value_mm"], m["u_mm"] or 0, lo, hi, rules["k_sigma"])
         missing = m["value_mm"] is None
-        rows.append({"id": ck["id"][:2], "title": ck["title"], "clause": ck["clause"], "elements": ck["elements"],
+        rows.append({"id": ck["id"][:2], "title": ck["title"], "description": ck.get("description", ""), "clause": ck["clause"], "elements": ck["elements"],
                      "value": m["value_mm"], "unit": "mm", "u": None if missing else m["u_mm"],
                      "limit": {k: v for k, v in (("min", lo), ("max", hi)) if v is not None},
                      "outcome": outcome, "margin": None if margin is None else round(margin, 1),

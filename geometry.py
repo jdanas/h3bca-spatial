@@ -110,7 +110,7 @@ def candidates(P, groups, votes, walls, radius=120, min_pts=4):
 
 
 
-def manhattan(walls, tol_deg=10):
+def manhattan(walls, tol_deg=5):  # real walls here agree to ~1 deg; a 9.2 deg spurious plane at 180 mm/unit passed 10 deg and its "ghost" cut removed the basin
     """Keep walls parallel or perpendicular to the best-supported wall (rectangular rooms); drops diagonal fits."""
     d0 = walls[0]["normal"]
     c = np.cos(np.radians(tol_deg))

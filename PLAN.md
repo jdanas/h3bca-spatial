@@ -82,7 +82,13 @@ The brief says *approximately*. Measure the real square size from the reference 
 - **Ask H3 Zoom for the original full-resolution reference photo,** or a calliper measurement of the board. That alone would cut the dominant error term.
 - ~~**Scale on the current GLOMAP model:** 0.11231 / 0.11243 units per square (photos 11 and 12) → 174.4 mm/unit at 19.6 mm (177.98 at 20 mm).~~ **Superseded: biased ~3.5% low.** That lifts corners onto the global floor plane, but the board is not on that plane (next section).
 
-### Stage 2 result (`recon.py` → `out/scale.json`): **180.9 mm/unit ± 1.6%** at 19.6 mm squares
+### Stage 2 result (`scale.py` → `out/scale.json`): **180.3 mm/unit ± 1.5%** at 19.6 mm squares
+
+- **In the pipeline (scale.py):** rays are intersected with a plane parallel to the floor fit, at the median height of the sparse points seen on the board. In views 11 and 12 those points sit 41 and 39 mm above the global floor; the ring of floor points around the board sits 18–21 mm above it. Result: 180.3, against 174.4 when lifting onto the floor. `test_scale.py` checks that a board raised 40 mm comes back unbiased.
+- **Cross-check:** the board-plane PnP method below (another session's `board_scale`, since removed from recon.py) gives 180.9. That is 0.3% from 180.3, with the difference explained by the 1–2° board tilt, which the offset plane ignores.
+- **Fallback:** with no sparse points on the board, scale.py lifts onto the floor fit and writes a warning to `scale.json`.
+
+Notes from the PnP cross-check:
 
 - **Method:** per photo, PnP on the undistorted corners gives the board's own plane and the camera→board distance in squares. The sparse 3D points that fall on the board give the same distance in model units. The ratio gives units per square. No floor plane is involved.
 - **Why not the floor plane:** the floor next to the board sits ~0.11 u (~20 mm) above the global RANSAC floor (the floor falls to the drain). The board is tilted 0.9–1.7° from the global floor normal, and the on-board sparse points sit another ~20 mm above the local floor (board thickness). Lifting onto the global floor gave 0.1126 u/square, which is 3.5% off.
@@ -119,7 +125,7 @@ README.md              # setup, run, technical note, AI disclosure
 
 - Config is TOML, read with stdlib `tomllib`, so there is no YAML dependency.
 - No `Check` class hierarchy: rules are TOML rows and the measurements are a dict of functions.
-- Stage 2 run: `python scale.py config/dataset.toml out/colmap/sparse/0 out/scale.json`. It scans all registered photos at half size (59 s), finds only 11 and 12, and gives **174.43 mm/unit ± 1.5%**. The output keeps the floor plane and up vector for stage 4.
+- Stage 2 run: `python scale.py config/dataset.toml out/colmap/sparse/0 out/scale.json`. It scans all registered photos at half size (59 s), finds only 11 and 12, and gives **180.30 mm/unit ± 1.5%** (board-height plane; 174.43 before that fix). The output keeps the floor plane and up vector for stage 4.
 
 ## Validation without ground truth
 
@@ -250,11 +256,18 @@ Run with: `uv run --python 3.12 --with-requirements requirements.txt python run.
 
 | Check | Value ± u | Limit | Outcome |
 |---|---|---|---|
-| 01 WC centreline to side wall | 449 ± 8.5 | 460–480 | **fail** (margin −11; interval fully below) |
-| 02 WC front to rear wall | 491 ± 9 | ≥ 750 | **fail** (−259; 662 to the tiled wall also fails) |
-| 03 Flush control height | 1011 ± 50 | 800–1100 | **pass** (+89) |
-| 04 Soap control height | 1016 ± 53 | 900–1200 | **pass** (+116) |
-| 05 Bar above seat | 285 ± 12 | 280–300 | **pass, near threshold** (+4.7; interval crosses 280) |
+| 01 WC centreline to side wall | 464 ± 9 | 460–480 | **pass, near threshold** (+4; interval crosses 460) |
+| 02 WC front to rear wall | 507 ± 9 | ≥ 750 | **fail** (−243; 698 to the tiled wall also fails) |
+| 03 Flush control height | 1045 ± 51 | 800–1100 | **pass** (+55) |
+| 04 Soap control height | 1051 ± 54 | 900–1200 | **pass** (+149) |
+| 05 Bar above seat | 294 ± 12 | 280–300 | **pass, near threshold** (+6; interval crosses 300) |
+
+At the old floor-lift scale (174.4), 01 read 449 and failed. The scale fix is the only reason 01 now passes, so 01 hinges on the 19.6 ± 0.3 mm square size: a calliper measurement of the board is the most valuable next measurement.
+
+**Robustness finding:** the first rerun at 180.3 lost the basin and soap and picked the wrong bar.
+- Cause: wall RANSAC uses a 10 mm tolerance, so a 3.4% scale change produced a spurious wall 9.2° off-axis. It passed the 10° Manhattan filter, and its mirror-ghost cut deleted 2916 points.
+- Fix: Manhattan tolerance 5° (real walls agree to ~1°).
+- Lesson: mm thresholds in geometry.py interact with the scale, so rerun the whole pipeline after any scale change, never rescale the old results.
 
 **Evidence**
 - `plan_view.png`: WC hull band, side wall, ledge face and tiled wall, with the 01 and 02 dimensions drawn.

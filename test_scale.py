@@ -23,6 +23,13 @@ P = rays_to_plane(o, d, c0, n).reshape(7, 3, 3)
 s, cv = square_size(P)
 assert abs(s - sq) / sq < 0.005 and cv < 0.01, (s, cv)
 
+# board top 40 mm above the floor fit: lifting onto the floor inflates squares ~3%, onto the board height doesn't
+raised = grid + [0, 0, 0.04]
+d = raised.reshape(-1, 3) - o
+s_floor, _ = square_size(rays_to_plane(o, d, c0, n).reshape(7, 3, 3))
+s_board, _ = square_size(rays_to_plane(o, d, c0 + n * 0.04, n).reshape(7, 3, 3))
+assert s_floor / sq > 1.025 and abs(s_board - sq) / sq < 0.005, (s_floor, s_board)
+
 # grid check: a projected perfect grid passes, a scrambled one fails
 C = np.array([[[100 + 50 * i + 3 * j, 200 + 40 * j] for i in range(3)] for j in range(7)], float)
 assert grid_residual(C) < 0.01

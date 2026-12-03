@@ -91,6 +91,14 @@ def square_size(P):
     return e.mean(), e.std() / e.mean()
 
 
+def board_height(rec, im, px, sq_px, c0, n):
+    """Median height above the floor plane of the sparse 3D points seen on the board in this view; None if none."""
+    hull = cv2.convexHull(px.astype(np.float32))
+    on = [rec.points3D[p.point3D_id].xyz for p in im.points2D if p.has_point3D()
+          and cv2.pointPolygonTest(hull, (float(p.xy[0]), float(p.xy[1])), True) > -0.5 * sq_px]
+    return float(np.median((np.array(on) - c0) @ n)) if on else None
+
+
 def measure_scale(cfg, rec):
     cb = cfg["chessboard"]
     if cb.get("on", "floor") != "floor":
@@ -107,11 +115,16 @@ def measure_scale(cfg, rec):
         if C is None:
             continue
         R, t = pose(im)
-        rays = rec.cameras[im.camera_id].cam_from_img(C.reshape(-1, 2).astype(np.float64))
+        px = C.reshape(-1, 2).astype(np.float64)
+        rays = rec.cameras[im.camera_id].cam_from_img(px)
         d = np.c_[rays, np.ones(len(rays))] @ R  # rows of R^T @ ray
-        P = rays_to_plane(-R.T @ t, d, c0, n).reshape(*C.shape[:2], 3)
+        # Lift onto the board's own height, not the global floor fit: here the board top sits ~40 mm above it
+        # (~20 mm floor fall toward the drain + ~20 mm board thickness), which made squares read 3.5% large.
+        h = board_height(rec, im, px, np.median(np.linalg.norm(np.diff(C, axis=1), axis=2)), c0, n)
+        P = rays_to_plane(-R.T @ t, d, c0 + n * (h or 0.0), n).reshape(*C.shape[:2], 3)
         s, cv = square_size(P)
-        views[im.name] = {"square_units": s, "edge_cv": cv, "grid_residual": grid_residual(C)}
+        views[im.name] = {"square_units": s, "edge_cv": cv, "grid_residual": grid_residual(C),
+                          "board_height_units": h}
 
     if not views:
         raise RuntimeError("chessboard not found in any registered image")
@@ -128,6 +141,8 @@ def measure_scale(cfg, rec):
         "floor": {"point": c0.tolist(), "normal": n.tolist(), "tilt_vs_camera_up_deg": tilt},
         "up": up.tolist(),
         "warnings": (["only near-identical views may be used; spread understates error"] if len(views) < 3 else [])
+                    + (["no sparse points on the board: lifted onto the global floor fit (biased by board thickness)"]
+                       if any(v["board_height_units"] is None for v in views.values()) else [])
                     + ([f"floor normal {tilt:.0f} deg from camera-up"] if tilt > 20 else []),
     }
 

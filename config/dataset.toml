@@ -14,7 +14,7 @@ max_grid_residual = 0.05 # reject detections whose corners deviate > 5% of a squ
 weights = "yoloe-26l-seg.pt"   # Ultralytics YOLOE-26 large, AGPL-3.0; downloaded on first run
 imgsz = 1280
 conf = 0.15                    # low on purpose: multi-view voting and 3D rules filter false hits
-device = "mps"                 # "cpu" also works; "cuda" on NVIDIA
+device = "auto"                # cuda > mps > cpu; or force "cpu", "mps", "cuda"
 min_views = 2                  # a 3D point gets a label only if >= this many photos vote for it
 min_share = 0.5                # ... and those photos are >= this share of the photos that see it
 

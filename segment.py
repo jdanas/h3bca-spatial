@@ -26,14 +26,24 @@ def load_model(seg):
     return model, names
 
 
+def pick_device(want):
+    """"auto" -> cuda, else Apple mps, else cpu. Any other value is passed through as an override."""
+    import torch
+    if want != "auto":
+        return want
+    return "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
+
+
 def detect_all(cfg, out):
     seg = cfg["segment"]
     group_of = {p: g for g, ps in seg["groups"].items() for p in ps}
     model, names = load_model(seg)
+    device = pick_device(seg.get("device", "auto"))
+    print(f"YOLOE on {device}", flush=True)
     out.mkdir(parents=True, exist_ok=True)
     res, t = {}, time.time()
     for path in sorted(Path(cfg["images"]["dir"]).glob("*.jpg")):
-        r = model.predict(str(path), imgsz=seg["imgsz"], conf=seg["conf"], device=seg["device"], verbose=False)[0]
+        r = model.predict(str(path), imgsz=seg["imgsz"], conf=seg["conf"], device=device, verbose=False)[0]
         masks = [] if r.masks is None else [
             {"prompt": names[int(c)], "group": group_of[names[int(c)]], "conf": round(float(s), 3),
              "polygon": p.round(1).tolist()}

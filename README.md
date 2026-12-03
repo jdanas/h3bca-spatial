@@ -1,6 +1,6 @@
 # BCA accessible-toilet checks from photos
 
-Measures five BCA 2025 Chapter 5 checks from ordinary photos of an accessible toilet, using a chessboard on the floor for scale, and reports pass / fail / unable to assess for each with an uncertainty. Runs on a laptop CPU (Apple MPS for the detector); no CUDA, no cloud service, no API keys.
+Measures five BCA 2025 Chapter 5 checks from ordinary photos of an accessible toilet, using a chessboard on the floor for scale, and reports pass / fail / unable to assess for each with an uncertainty. Runs on a laptop CPU; the detector uses a GPU when there is one (CUDA, or Apple MPS) and falls back to CPU. No CUDA needed, no cloud service, no API keys.
 
 **Result on the supplied dataset (116 photos):**
 
@@ -178,7 +178,7 @@ Edit `config/dataset.toml`: the image folder, the chessboard's inner-corner coun
 | NumPy | 2.5.5 | BSD-3-Clause | Geometry |
 | Ultralytics + YOLOE-26-L weights | 8.4.226 | **AGPL-3.0** | Open-vocabulary segmentation |
 | MobileCLIP2-B text encoder | via Ultralytics | see its model card | Encodes the text prompts for YOLOE |
-| PyTorch | 2.15.0 | BSD-3-Clause | Runs YOLOE (MPS or CPU) |
+| PyTorch | 2.15.0 | BSD-3-Clause | Runs YOLOE: `device = "auto"` picks CUDA, then MPS, then CPU, and logs the choice |
 
 - **Runtime AI:** YOLOE-26-L is the only AI model at runtime. `segment.py` calls it programmatically with the prompts in `config/dataset.toml`. It runs locally: no external service, account or key, and no manual step.
 - **AGPL:** AGPL-3.0 obliges anyone who distributes the pipeline, or offers it as a network service, to release their source. A commercial deployment would need an Ultralytics licence or another detector behind the same `detect` step.

@@ -65,7 +65,7 @@ Still score the result with the **chessboard residual** (square-size spread + pl
 
 ## Scale: don't trust "approximately 20 mm"
 
-The brief says *approximately*. Measure the real square size from the reference photo (rectify the board with a homography and read the tape), then put it in `dataset.yaml`. Report the scale factor and its spread. A 0.5% scale error is 5 mm at 1 m, so this alone can decide a pass or fail on 01.
+The brief says *approximately*. Measure the real square size from the reference photo (rectify the board with a homography and read the tape), then put it in `config/dataset.toml`. Report the scale factor and its spread. A 0.5% scale error is 5 mm at 1 m, so this alone can decide a pass or fail on 01.
 
 ### Measured from the PDF reference photo (944×522 px, extracted with PyMuPDF)
 
@@ -77,7 +77,7 @@ The brief says *approximately*. Measure the real square size from the reference 
 
 - The squares are uniform, so the board is fronto-parallel. The tape's scale changes across the photo, so the tape is **not flat**: its left end is lifted toward the camera, and the tape is cupped.
 - A raised tape always looks larger than the board under it, so every tape reading **under**-estimates the square. The flattest part (right side) gives a **lower bound of 19.55 mm**.
-- **Use 19.6 mm ± 0.3 mm (±1.5%)** in `dataset.yaml`. At 470 mm that is about ±7 mm, comparable to the 20 mm window of checks 01 and 05, so it must be carried into `u`.
+- **Use 19.6 mm ± 0.3 mm (±1.5%)** in `config/dataset.toml`. At 470 mm that is about ±7 mm, comparable to the 20 mm window of checks 01 and 05, so it must be carried into `u`.
 - Automatic tick detection fails at this resolution (thin, slanted, blurred lines; an FFT of the mm ticks gave 49.9 px/cm, biased by the lift). The numbers above are read off 7× crops with a pixel ruler. Document this as a manual calibration step.
 - **Ask H3 Zoom for the original full-resolution reference photo,** or a calliper measurement of the board. That alone would cut the dominant error term.
 - ~~**Scale on the current GLOMAP model:** 0.11231 / 0.11243 units per square (photos 11 and 12) → 174.4 mm/unit at 19.6 mm (177.98 at 20 mm).~~ **Superseded: biased ~3.5% low.** That lifts corners onto the global floor plane, but the board is not on that plane (next section).

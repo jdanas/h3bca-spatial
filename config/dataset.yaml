@@ -1,7 +1,0 @@
-# Per-dataset inputs. Measurement code reads nothing dataset-specific from anywhere else.
-images: data/raw
-out: out
-board:
-  inner_corners: [7, 3]   # 8x4 squares
-  square_mm: 19.6         # read off the PDF reference photo (brief says "approximately 20"); see PLAN.md "Scale"
-  square_mm_tol: 0.3      # ±, folded into scale.json rel_uncertainty

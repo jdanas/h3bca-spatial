@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { Picker } from "./picker";
+import { ModelView } from "./model";
 
 // The results.json contract. The pipeline writes it; this page only reads it.
 type Check = {
@@ -22,7 +24,7 @@ type Check = {
 };
 type Results = {
   dataset?: string;
-  scale?: { mm_per_unit: number; rel_uncertainty: number };
+  scale?: { mm_per_unit: number; rel_uncertainty: number; warnings?: string[] };
   checks: Check[];
   meta?: { k_sigma?: number; assumptions?: string[] };
 };
@@ -57,11 +59,15 @@ function RangeBar({ c, k }: { c: Check; k: number }) {
   );
 }
 
+// ?run=<id> shows a subset run from the photo picker; otherwise the main run in out/
+const run = typeof location !== "undefined" ? new URLSearchParams(location.search).get("run") : null;
+const base = run ? `/out/runs/${encodeURIComponent(run)}/` : "/out/";
+
 function App() {
   const [data, setData] = useState<Results>();
   const [error, setError] = useState<string>();
   useEffect(() => {
-    fetch("/out/results.json")
+    fetch(`${base}results.json`)
       .then(r => (r.ok ? r.json() : Promise.reject(new Error(`results.json: HTTP ${r.status}`))))
       .then(setData, (e: Error) => setError(`${e.message}. Run the pipeline first, and serve the page from the project root.`));
   }, []);
@@ -79,7 +85,11 @@ function App() {
   ].filter(Boolean).join(" · ");
   return (
     <main>
-      <h1>Accessible toilet: BCA compliance checks</h1>
+      <p className="nav">
+        {run && <><a href="/">← Main run</a> · </>}
+        <a href="#model">View 3D model →</a> · <a href="#pick">Pick photos and rerun →</a>
+      </p>
+      <h1>Accessible toilet: BCA compliance checks{run && <small> · subset run {run}</small>}</h1>
       <p className="lead">
         {data.checks.length} dimensional checks from the BCA Code on Accessibility 2025, measured automatically from photos.
       </p>
@@ -89,6 +99,7 @@ function App() {
         {data.scale && <>Scale {data.scale.mm_per_unit.toFixed(1)} mm/unit ± {(data.scale.rel_uncertainty * 100).toFixed(1)}%. </>}
         Bars: green = permitted range, line = measured value ± {k}σ uncertainty. "Near a limit" = that line crosses a limit.
       </p>
+      {data.scale?.warnings?.map(w => <p key={w} className="near">Scale: {w}</p>)}
       <div className="scroll">
         <table>
           <thead>
@@ -118,8 +129,8 @@ function App() {
                   {[c.reason, c.method, c.note].filter(Boolean).join(" · ")}
                   <div className="evidence">
                     {c.evidence.map(p => (
-                      <a key={p} href={`/out/${p}`} target="_blank" rel="noreferrer">
-                        <img src={`/out/${p}`} alt={`Evidence for check ${c.id}: ${p}`} />
+                      <a key={p} href={`${base}${p}`} target="_blank" rel="noreferrer">
+                        <img src={`${base}${p}`} alt={`Evidence for check ${c.id}: ${p}`} />
                       </a>
                     ))}
                   </div>
@@ -139,4 +150,23 @@ function App() {
   );
 }
 
-if (typeof document !== "undefined") createRoot(document.getElementById("root")!).render(<App />);
+function Root() {
+  const [hash, setHash] = useState(location.hash);
+  useEffect(() => {
+    const f = () => setHash(location.hash);
+    addEventListener("hashchange", f);
+    return () => removeEventListener("hashchange", f);
+  }, []);
+  if (hash === "#pick") return <Picker />;
+  if (hash === "#model")
+    return (
+      <main className="wide">
+        <p className="nav"><a href="#">← Results</a></p>
+        <h1>3D model{run && <small> · subset run {run}</small>}</h1>
+        <ModelView base={base} />
+      </main>
+    );
+  return <App />;
+}
+
+if (typeof document !== "undefined") createRoot(document.getElementById("root")!).render(<Root />);

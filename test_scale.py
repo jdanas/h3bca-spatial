@@ -1,6 +1,6 @@
 """Synthetic checks for scale.py with known answers. Run: python test_scale.py"""
 import numpy as np
-from scale import fit_floor, rays_to_plane, square_size, grid_residual
+from scale import fit_floor, rays_to_plane, square_size, grid_residual, solve_scale
 
 rng = np.random.default_rng(1)
 
@@ -29,6 +29,14 @@ d = raised.reshape(-1, 3) - o
 s_floor, _ = square_size(rays_to_plane(o, d, c0, n).reshape(7, 3, 3))
 s_board, _ = square_size(rays_to_plane(o, d, c0 + n * 0.04, n).reshape(7, 3, 3))
 assert s_floor / sq > 1.025 and abs(s_board - sq) / sq < 0.005, (s_floor, s_board)
+
+# no sparse points on the board: the configured 40 mm lift (needs the scale itself, solved by iteration) recovers it.
+# World units are metres here, so the true answer is 1000 mm/unit for 20 mm squares.
+v = [(o, d, (7, 3), None)]
+s_cfg, _ = solve_scale(v, 20.0, 40.0, c0, n)
+s_zero, _ = solve_scale(v, 20.0, 0.0, c0, n)
+s_pts, _ = solve_scale([(o, d, (7, 3), 0.04)], 20.0, 999.0, c0, n)  # measured height wins over the config value
+assert abs(s_cfg - 1000) < 5 and s_zero < 975 and abs(s_pts - 1000) < 5, (s_cfg, s_zero, s_pts)
 
 # grid check: a projected perfect grid passes, a scrambled one fails
 C = np.array([[[100 + 50 * i + 3 * j, 200 + 40 * j] for i in range(3)] for j in range(7)], float)

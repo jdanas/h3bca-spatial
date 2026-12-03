@@ -6,13 +6,13 @@ Measures five BCA 2025 Chapter 5 checks from ordinary photos of an accessible to
 
 | Check | Clause | Measured | Limit | Outcome |
 |---|---|---|---|---|
-| 01 WC centreline to side wall | 5.8.6.1(a) | 464 ± 9 mm | 460–480 | pass, **near threshold** |
-| 02 WC front edge to rear wall | 5.8.6.1(b) | 507 ± 9 mm | ≥ 750 | **fail** |
-| 03 Flush control height | 5.8.6.1(f)(ii) | 1045 ± 51 mm | 800–1100 | pass |
-| 04 Soap control height | 5.8.3.1(b)(ii) | 1051 ± 54 mm | 900–1200 | pass |
-| 05 Horizontal grab bar above seat | 5.8.2.1(b) | 294 ± 12 mm | 280–300 | pass, **near threshold** |
+| 01 WC centreline to side wall | 5.8.6.1(a) | 463 ± 10 mm | 460–480 | pass, **near threshold** |
+| 02 WC front edge to rear wall | 5.8.6.1(b) | 508 ± 10 mm | ≥ 750 | **fail** |
+| 03 Flush control height | 5.8.6.1(f)(ii) | 1044 ± 52 mm | 800–1100 | pass |
+| 04 Soap control height | 5.8.3.1(b)(ii) | 1049 ± 55 mm | 900–1200 | pass |
+| 05 Horizontal grab bar above seat | 5.8.2.1(b) | 287 ± 10 mm | 280–300 | pass, **near threshold** |
 
-These are the v0.1.0 results. Check 05 has since switched from the tube points' mid-height to a circle fit, which removes an upward bias of up to ~r/2 (~8 mm); rerun `python run.py` for the current value.
+These are the current results. v0.1.0 had 05 at 294 ± 12 (tube mid-height, since replaced by a circle fit that removes an upward bias of up to ~r/2) and the scale at 180.3 ± 1.5% (board height from 1–2 sparse points, since replaced by a configured board height; see §5).
 
 Prebuilt 3D model, results and evidence for this dataset: `h3bca-outputs.zip` in the [v0.1.0 release](https://github.com/jdanas/h3bca-spatial/releases/tag/v0.1.0) (`out/` is not in git).
 
@@ -32,7 +32,7 @@ Or `pip install -r requirements.txt` and `python run.py`. On first use Ultralyti
 | 2 chessboard scale | `scale.py` | `out/scale.json` | ~60 s |
 | 3 detection (YOLOE) and 3D labelling | `segment.py` | `out/segment/` | ~35 s |
 | 4 room frame, elements, measurements | `geometry.py` | `out/geometry/` | ~12 s |
-| 5 rules, results, evidence | `report.py` | `out/results.json`, `out/results.csv`, `out/evidence/` | ~1 s |
+| 5 rules, results, evidence | `report.py` | `out/results.json`, `out/results.csv`, `out/evidence/`, `out/model.json` | ~1 s |
 
 - Stages 1 and 3a cache their output; delete `out/colmap/` or `out/segment/instances.json` to redo them.
 - Each stage runs in its own process: torch and pycolmap each bundle libomp and abort if loaded together.
@@ -45,6 +45,14 @@ The pipeline's output is `out/results.json`, `out/results.csv` and `out/evidence
     python -m http.server 8000
 
 and open http://localhost:8000/web/dist/ . No extra install is needed; the page is prebuilt and only reads `out/`.
+
+To pick a subset of photos and rerun the checks on just those, use the Bun server instead (`bun install --cwd web` once):
+
+    bun web/serve.ts out
+
+and open http://localhost:3000/#pick . Each photo shows what the detector found in it, and a table shows, per check, whether the picked photos still cover what it needs (chessboard, WC, flush, soap, bar). **Run** writes `out/runs/<id>/` (reusing the full run's detections, so only reconstruction onward reruns) and links to its results. A single photo cannot be judged alone: every check needs the 3D model. `PIPELINE_PY` overrides the Python command (default: the `uv run` line above). Thumbnails use macOS `sips`; elsewhere the full photos are shown.
+
+The **3D model** page (http://localhost:3000/#model, or `#model` on a subset run's results) shows the sparse cloud coloured by 3D label, the WC hull band, the picked elements, the fitted walls and the camera positions, from `model.json` (written by stage 5). Click a camera to see its photo.
 
 ## Technical note
 
@@ -104,18 +112,19 @@ photos ─► 3a YOLOE masks ─► 3b vote mask labels onto 3D points (≥ 2 vi
 - **Model:** `out/colmap/sparse/0/` in COLMAP binary format (cameras, images, points3D). It has 115 of 116 photos registered, 5,365 sparse points, 1.25 px mean reprojection error and one shared OPENCV camera.
   - Method: SIFT features (1600 px, 4096 per image), exhaustive matching, then GLOMAP global mapping via pycolmap.
   - Incremental mapping split this dataset into two models (99 + 23 photos), which is why GLOMAP was chosen. On the 99 shared photos the two agree to 0.04% of the scene span.
-- **Units:** model units. `out/scale.json` gives **180.3 mm per unit ± 1.5%**, plus the floor plane and up vector.
+- **Units:** model units. `out/scale.json` gives **180.1 mm per unit ± 1.7%**, plus the floor plane and up vector.
 - **Room frame:** `out/geometry/measurements.json` (`_transform`) maps model coordinates into millimetres (x, y on the floor, z = height).
 - **Elements:** `out/geometry/elements.npz` holds each element's points in that frame (WC hull band, flush, soap, bar, basin). `out/segment/labelled.ply` is the sparse cloud coloured by label, in model units (opens in CloudCompare or MeshLab).
 - **Why sparse + hull, not a dense mesh:** walls, floor and fittings are well covered by sparse points, and the only weakly textured element (the WC) is better bounded by silhouettes than by dense stereo. Dense reconstruction and VGGT-1B were tried first and were too heavy for a 16 GB laptop.
 
 ### 5. Scale
 
-- **Method:** chessboard corners are found strictly: the full 3×7 inner-corner grid only, refined to sub-pixel, and rejected if a homography fit leaves more than 5% of a square. Each corner's camera ray is intersected with a plane parallel to the floor, placed at the median height of the sparse points on the board. The mean square size in model units gives mm per unit.
+- **Method:** chessboard corners are found strictly: the full 3×7 inner-corner grid only, refined to sub-pixel, and rejected if a homography fit leaves more than 5% of a square. Each corner's camera ray is intersected with a plane parallel to the floor, lifted to the board top. The mean square size in model units gives mm per unit.
+- **Board height:** the median height of the sparse points on the board when there are at least 3 (`min_board_points`); otherwise `board_top_above_floor_mm` = 40 ± 10 mm from `config/dataset.toml`, with the ±10 mm added to the scale uncertainty (≈ 0.8% at the ~1.3 m camera height). A plain board gets very few sparse points: here only 1–2, and only because photo 21 also sees the board. Dropping photo 21 (in an 83-photo subset from the picker) removed them, the old code then lifted onto the bare floor, and the whole model came out 3.2% small, which flipped check 01. With the configured height the same subset agrees with the full set to 0.3% (01: 459 vs 463 mm, the rest within 3 mm).
 - **Why the board's height and not the floor:** the board top sits ~40 mm above the fitted floor (~20 mm floor fall toward the drain + ~20 mm board thickness). Lifting onto the floor made squares read 3.5% large (174.4 instead of 180.3 mm/unit), and that alone flipped check 01 from fail to pass.
 - **Cross-check:** a board-plane PnP method, using no floor at all, gives 180.9 (0.3% away).
 - **Square size:** the brief says "approximately 20 mm". Reading the tape in the PDF reference photo gives 19.0–19.55 mm. The tape is lifted toward the camera, so it reads low, and **19.6 ± 0.3 mm** is used.
-- **Error budget:** this ±1.5% is the largest error term (±7 mm at 470 mm).
+- **Error budget:** this ±1.7% (square size ⊕ board height) is the largest error term (±8 mm at 470 mm).
 
 ### 6. Uncertainty and decision rule
 

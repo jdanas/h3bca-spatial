@@ -17,3 +17,21 @@ test("range bar agrees with the verdict", () => {
   const c = barDomain({ value: 294, u: 12, limit: { min: 280, max: 300 } }, 2);
   expect(c.pct(294 + 24)).toBeCloseTo(c.err[1]);
 });
+
+import { coverage } from "./picker";
+
+test("picker coverage: missing / thin / ok per check", () => {
+  const ph = (name: string, ...tags: string[]) => ({ name, tags });
+  const photos = [ph("b1", "board"), ph("b2", "board"), ...Array.from({ length: 15 }, (_, i) => ph(`w${i}`, "ceramic", "bar"))];
+  const all = new Set(photos.map(p => p.name));
+  const ids = ["01_wc", "03_flush", "05_bar"];
+  const [c01, c03, c05] = coverage(photos, all, ids);
+  expect(c01.level).toBe("ok");
+  expect(c03.level).toBe("missing"); // no flush photos at all
+  expect(c05.level).toBe("ok");
+  // drop the chessboard → every check is missing; keep 3 WC photos → thin
+  const few = new Set(["w0", "w1", "w2", "b1"]);
+  const [d01] = coverage(photos, few, ids);
+  expect(d01.level).toBe("thin");
+  expect(coverage(photos, new Set(["w0", "w1"]), ids).every(c => c.level === "missing")).toBe(true);
+});

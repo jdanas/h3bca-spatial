@@ -13,9 +13,9 @@ export function inside(root: string, rel: string): string | null {
   return p.startsWith(base + sep) ? p : null;
 }
 
-/** Element groups a photo shows, from YOLOE masks (instances.json). A rough guide for picking, not a verdict. */
-export function photoTags(inst: Record<string, { masks: { group: string; conf: number }[] }>, minConf = 0.3) {
-  // ponytail: 2D detector hits at conf ≥ 0.3; the pipeline itself decides by multi-view votes + 3D rules
+/** Element groups a photo shows, from YOLOE masks (instances.json). A rough guide for picking, not a verdict:
+ *  minConf is the pipeline's own [segment] conf, so the picker counts the masks stage 3 actually votes with. */
+export function photoTags(inst: Record<string, { masks: { group: string; conf: number }[] }>, minConf: number) {
   const out: Record<string, string[]> = {};
   for (const [name, v] of Object.entries(inst))
     out[name] = [...new Set(v.masks.filter(m => m.conf >= minConf && m.group !== "decoy").map(m => m.group))].sort();
@@ -29,7 +29,8 @@ if (import.meta.main) {
   const out = resolve(process.argv[2] ?? "out");
   const PY = (process.env.PIPELINE_PY ?? "uv run --python 3.12 --with-requirements requirements.txt python").split(" ");
   const dsPath = `${ROOT}/config/dataset.toml`;
-  const rawDir = resolve(ROOT, (Bun.TOML.parse(await Bun.file(dsPath).text()) as any).images.dir);
+  const ds = Bun.TOML.parse(await Bun.file(dsPath).text()) as any;
+  const rawDir = resolve(ROOT, ds.images.dir);
   const json = async (p: string) => { const f = Bun.file(p); return (await f.exists()) ? f.json() : null; };
   let running: { id: string; proc: Bun.Subprocess } | null = null;
 
@@ -87,7 +88,7 @@ if (import.meta.main) {
       "/api/photos": async () => {
         const names = await listPhotos();
         if (!names.length) return Response.json({ error: `No photos in ${rawDir}` }, { status: 404 });
-        const tags = photoTags((await json(`${out}/segment/instances.json`)) ?? {});
+        const tags = photoTags((await json(`${out}/segment/instances.json`)) ?? {}, ds.segment?.conf ?? 0.15);
         const boards = Object.keys((await json(`${out}/scale.json`))?.views ?? {});
         const rules = Bun.TOML.parse(await Bun.file(`${ROOT}/config/rules.toml`).text()) as any;
         return Response.json({

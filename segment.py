@@ -14,6 +14,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 import cv2, numpy as np
 
+IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 COLORS = {"ceramic": (255, 255, 255), "flush": (0, 120, 255), "soap": (255, 0, 255), "bar": (255, 200, 0),
           "decoy": (120, 120, 120), None: (60, 60, 60)}
 
@@ -42,7 +43,10 @@ def detect_all(cfg, out):
     print(f"YOLOE on {device}", flush=True)
     out.mkdir(parents=True, exist_ok=True)
     res, t = {}, time.time()
-    for path in sorted(Path(cfg["images"]["dir"]).glob("*.jpg")):
+    # Any case: phones often write .JPG, and COLMAP (stage 1) reads every image, so a "*.jpg" glob silently
+    # gave a .JPG dataset zero detections and every check unable_to_assess
+    photos = [p for p in Path(cfg["images"]["dir"]).iterdir() if p.suffix.lower() in IMAGE_SUFFIXES]
+    for path in sorted(photos):
         r = model.predict(str(path), imgsz=seg["imgsz"], conf=seg["conf"], device=device, verbose=False)[0]
         masks = [] if r.masks is None else [
             {"prompt": names[int(c)], "group": group_of[names[int(c)]], "conf": round(float(s), 3),

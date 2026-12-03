@@ -17,6 +17,7 @@ test("photo tags: confident, non-decoy groups only", () => {
   const t = photoTags({
     a: { masks: [{ group: "bar", conf: 0.5 }, { group: "bar", conf: 0.9 }, { group: "decoy", conf: 0.9 }, { group: "soap", conf: 0.1 }] },
     b: { masks: [] },
-  });
+  }, 0.3);
   expect(t).toEqual({ a: ["bar"], b: [] });
+  expect(photoTags({ a: { masks: [{ group: "soap", conf: 0.16 }] } }, 0.15)).toEqual({ a: ["soap"] }); // pipeline conf
 });

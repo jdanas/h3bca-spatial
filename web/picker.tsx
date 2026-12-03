@@ -69,7 +69,6 @@ export function Picker() {
 
   return (
     <main>
-      <p><a href="#">← Results</a></p>
       <h1>Pick photos to assess</h1>
       <p className="lead">
         Tick the photos to use, then run the full pipeline on just those (about 1–3 minutes). One photo can't be judged alone:

@@ -3,10 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>BCA Toilet Checks</title>
+  <title>H3 BCA WC Compliance</title>
   <style>
     :root { color-scheme: light dark; --pass: #1a7f37; --fail: #cf222e; --na: #6e7781; --warn: #9a6700; }
-    body { font: 15px/1.45 system-ui, sans-serif; margin: 0 auto; padding: 24px 16px; max-width: 1100px; }
+    body { font: 15px/1.45 system-ui, sans-serif; margin: 0; background: Canvas; color: CanvasText; }
+    main { max-width: 1100px; margin: 0 auto; padding: 24px 16px; }
+    main.wide { max-width: none; }
     h1 { font-size: 1.4rem; margin: 0 0 4px; }
     .meta { color: GrayText; margin: 0 0 20px; }
     .scroll { overflow-x: auto; }
@@ -20,9 +22,10 @@
     .near { color: var(--warn); font-weight: 600; font-size: 0.85em; display: block; margin-top: 2px; }
     .evidence { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
     .evidence img { height: 160px; border-radius: 4px; }
+    .noimg { height: 160px; width: 200px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-radius: 4px; border: 1px dashed color-mix(in srgb, CanvasText 25%, transparent); color: GrayText; font-size: 0.85em; text-align: center; padding: 8px; box-sizing: border-box; }
+    .noimg small { overflow-wrap: anywhere; }
     .error { color: var(--fail); }
     .lead { margin: 0 0 6px; }
-    .summary { font-size: 1.15rem; font-weight: 600; margin: 0 0 6px; }
     td small { display: block; color: GrayText; }
     h2 { font-size: 1.1rem; margin-top: 28px; }
     .bar { position: relative; height: 14px; margin-top: 6px; min-width: 160px; background: color-mix(in srgb, CanvasText 8%, transparent); border-radius: 3px; }
@@ -31,8 +34,21 @@
     .bar .err { top: 6px; height: 2px; background: CanvasText; }
     .bar .dot { width: 10px; height: 10px; top: 2px; margin-left: -5px; border-radius: 50%; background: var(--pass); border: 1px solid Canvas; }
     .bar .dot.fail { background: var(--fail); } .bar .dot.unable_to_assess { background: var(--na); }
-    .nav { margin: 0 0 8px; }
-    h1 small { font-size: 0.6em; color: GrayText; font-weight: 400; }
+    .topbar { position: sticky; top: 0; z-index: 10; background: Canvas; border-bottom: 1px solid color-mix(in srgb, CanvasText 15%, transparent); }
+    .topbar .in { max-width: 1100px; margin: 0 auto; padding: 0 16px; min-height: 56px; display: flex; flex-wrap: wrap; align-items: center; column-gap: 24px; }
+    .brand { font-weight: 700; color: CanvasText; text-decoration: none; white-space: nowrap; }
+    .tabs { display: flex; gap: 4px; overflow-x: auto; }
+    .tabs a { padding: 6px 12px; border-radius: 6px; color: GrayText; text-decoration: none; white-space: nowrap; font-weight: 500; transition: background .15s, color .15s; }
+    .tabs a:hover { color: CanvasText; background: color-mix(in srgb, CanvasText 7%, transparent); }
+    .tabs a[aria-current=page] { color: CanvasText; background: color-mix(in srgb, #0969da 14%, transparent); box-shadow: inset 0 -2px #0969da; }
+    .tabs a:focus-visible, .brand:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; }
+    .runpill { margin-left: auto; font-size: 0.85em; padding: 2px 4px 2px 10px; border-radius: 99px; background: color-mix(in srgb, var(--warn) 18%, transparent); white-space: nowrap; }
+    .runpill a { margin-left: 6px; padding: 1px 8px; border-radius: 99px; background: Canvas; color: inherit; text-decoration: none; font-weight: 600; }
+    @media (max-width: 640px) { .topbar .in { padding: 8px 16px; row-gap: 4px; } .brand { width: 100%; } .runpill { margin-left: 0; } }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 12px 0 16px; }
+    .stat { padding: 10px 14px; border-radius: 8px; border-left: 4px solid var(--na); background: color-mix(in srgb, CanvasText 5%, transparent); color: GrayText; }
+    .stat strong { display: block; font-size: 1.6rem; line-height: 1.2; color: CanvasText; font-variant-numeric: tabular-nums; }
+    .stat.fail { border-color: var(--fail); } .stat.pass { border-color: var(--pass); } .stat.near { border-color: var(--warn); }
     .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
     button { font: inherit; padding: 4px 12px; border-radius: 6px; border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); background: Canvas; color: CanvasText; cursor: pointer; }
     button.primary { background: #0969da; color: white; border-color: #0969da; font-weight: 600; }
@@ -52,7 +68,6 @@
     .photo .num { position: absolute; top: 4px; left: 4px; background: #000a; color: white; font-size: 0.75em; padding: 0 5px; border-radius: 4px; }
     .photo .tags { position: absolute; bottom: 2px; left: 2px; right: 2px; }
     .photo .tags .chip { background: #000b; color: white; }
-    body:has(main.wide) { max-width: none; }
     .model { display: flex; flex-wrap: wrap; gap: 12px; }
     .model .canvas { flex: 1 1 500px; height: 72vh; min-height: 360px; border-radius: 8px; overflow: hidden; }
     .model .layers { flex: 0 1 250px; font-size: 0.9em; }

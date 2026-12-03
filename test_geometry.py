@@ -1,6 +1,7 @@
 """Synthetic room with known dimensions: stage-4 geometry must recover them. Run: python test_geometry.py"""
 import numpy as np
-from geometry import fit_walls, orient_walls, manhattan, signed_dist, horizontal_lines, connected_to, measure
+from geometry import (fit_walls, orient_walls, manhattan, signed_dist, horizontal_lines, connected_to, measure,
+                      bar_axis, wall_roles)
 
 rng = np.random.default_rng(0)
 U = lambda lo, hi, n: rng.uniform(lo, hi, n)
@@ -41,8 +42,25 @@ expect = {"01_wc_centreline_to_side_wall": 470, "02_wc_front_to_rear_wall": 760,
           "04_soap_control_height": 1000, "05_bar_above_seat": 750 - 460}
 for k, v in expect.items():
     got = m[k]["value_mm"]
-    tol = 12 if k.startswith("05") else 6  # 05: points only on the tube's upper half bias the axis by < r/2
-    assert abs(got - v) <= tol, (k, got, v)
+    assert abs(got - v) <= 6, (k, got, v)
+
+# bar axis from the tube's upper half only: noisy points and stray outliers must not pull it toward the top
+noisy = np.r_[bar + rng.normal(0, 2, bar.shape), np.c_[U(55, 75, 15), U(100, 1000, 15), U(770, 790, 15)] @ Rz.T]
+axis, rms = bar_axis(noisy, lines[0]["dir"], 16)
+assert abs(axis - 750) <= 2 and rms < 6, (axis, rms)
+
+# missing pieces give unable_to_assess with a reason, never a crash
+w_far_y = next(w for w in walls if abs(signed_dist(np.array([850, 1800, 0]) @ Rz.T, w)) < 5)
+wc_c = {"centroid": (np.array([470, 480, 400]) @ Rz.T).tolist()}
+assert wall_roles(walls, None, "ledge") == (None, None, None)
+assert wall_roles([w_rear, w_far_y], wc_c, "ledge")[2] is None  # no wall perpendicular to the rear
+m = measure(H, seed, flush, soap, lines[0], w_rear, w_rear, None, cfg, 0.0, 5)
+assert m["01_wc_centreline_to_side_wall"]["value_mm"] is None and "side wall" in m["01_wc_centreline_to_side_wall"]["method"]
+assert abs(m["02_wc_front_to_rear_wall"]["value_mm"] - 760) <= 6
+m = measure(None, None, flush, soap, None, None, None, None, cfg, 0.0, 5)
+for k in ("01_wc_centreline_to_side_wall", "02_wc_front_to_rear_wall", "05_bar_above_seat"):
+    assert m[k]["value_mm"] is None and m[k]["method"] == "no WC found", (k, m[k])
+assert m["03_flush_control_height"]["value_mm"] is not None and m["04_soap_control_height"]["value_mm"] is not None
 
 # flood fill keeps only the component touching the seed
 g = np.zeros((10, 10, 10), bool); g[1:4, 1:4, 1:4] = True; g[6:9, 6:9, 6:9] = True

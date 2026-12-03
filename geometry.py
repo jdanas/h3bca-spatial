@@ -143,13 +143,19 @@ def nearest(cands, anchor):
 
 
 def wall_roles(walls, wc, rear_mode):
-    """Rear surface: nearest wall in front of which the WC sits. Side wall: nearest wall perpendicular to it."""
+    """Rear surface: nearest wall in front of which the WC sits. Side wall: nearest wall perpendicular to it.
+    Returns (rear, rear_wall, side); a role is None when no wall fits it (no WC -> all None)."""
+    if wc is None:
+        return None, None, None
     c = np.array(wc["centroid"])
     front = [w for w in walls if signed_dist(c, w) > 0]
+    if not front:
+        return None, None, None
     rear = min(front, key=lambda w: signed_dist(c, w))
     full = [w for w in front if abs(w["normal"] @ rear["normal"]) > 0.98 and w["z_range"][1] - w["z_range"][0] > 1500]
     rear_wall = min(full, key=lambda w: signed_dist(c, w)) if full else rear
-    side = min([w for w in front if abs(w["normal"] @ rear["normal"]) < 0.17], key=lambda w: signed_dist(c, w))
+    sides = [w for w in front if abs(w["normal"] @ rear["normal"]) < 0.17]
+    side = min(sides, key=lambda w: signed_dist(c, w)) if sides else None
     return (rear if rear_mode == "ledge" else rear_wall), rear_wall, side
 
 
@@ -258,27 +264,33 @@ def measure(P_wc_hull, wc_seed, flush, soap, bar, rear, rear_wall, side, cfg_el,
                     "u_mm": None if u is None else round(u, 1), "method": method, "note": note}
 
     H = P_wc_hull
-    zs = wc_seed["pts"][:, 2]
-    top = float(np.median(zs[zs >= np.median(zs)]))  # flat lid top from sparse points; hull tops are unreliable
-    if H is not None and len(H) > 100:
+    top = seat = None
+    if wc_seed is not None:
+        zs = wc_seed["pts"][:, 2]
+        top = float(np.median(zs[zs >= np.median(zs)]))  # flat lid top from sparse points; hull tops are unreliable
+        seat = top - r["lid_thickness_mm"]
+        out["_wc"] = {"lid_top_mm": round(top, 1)}
+    hull_ok = top is not None and H is not None and len(H) > 100
+    why = "no WC found" if wc_seed is None else "WC visual hull failed" if not hull_ok else ""
+    if hull_ok:
         band = (H[:, 2] > top - r["hull_band_mm"]) & (H[:, 2] <= top)  # rim/seat/lid: widest and front-most part
-        y = signed_dist(H[band], rear)
-        x = signed_dist(H[band], side)
-        front = np.percentile(y, 99.5)
-        lo, hi = np.percentile(x, [0.5, 99.5])
-        mid = (lo + hi) / 2
-        m("01_wc_centreline_to_side_wall", mid, voxel,
+        out["_wc"]["band_voxels"] = int(band.sum())
+    if hull_ok and side is not None:
+        lo, hi = np.percentile(signed_dist(H[band], side), [0.5, 99.5])
+        m("01_wc_centreline_to_side_wall", (lo + hi) / 2, voxel,
           "midpoint of the WC visual hull's extent across the side-wall normal (p0.5-p99.5), lid/rim band",
           f"hull lateral extent {lo:.0f}-{hi:.0f} mm from side wall (width {hi - lo:.0f} mm)")
+        out["_wc"]["lateral_mm"] = [round(float(lo), 1), round(float(hi), 1)]
+    else:
+        m("01_wc_centreline_to_side_wall", None, 0, why or "no side wall found", "unable to assess")
+    if hull_ok and rear is not None:
+        front = np.percentile(signed_dist(H[band], rear), 99.5)
         m("02_wc_front_to_rear_wall", front, voxel,
           f"front-most WC hull point (p99.5, lid/rim band) to the {'ledge face the WC is fixed to' if rear is not rear_wall else 'rear wall'}",
           f"to the full-height tiled wall instead: {np.percentile(signed_dist(H[band], rear_wall), 99.5):.0f} mm")
-        out["_wc"] = {"lid_top_mm": round(top, 1), "front_mm": round(float(front), 1),
-                      "lateral_mm": [round(float(lo), 1), round(float(hi), 1)], "band_voxels": int(band.sum())}
+        out["_wc"]["front_mm"] = round(float(front), 1)
     else:
-        m("01_wc_centreline_to_side_wall", None, 0, "visual hull failed", "unable to assess")
-        m("02_wc_front_to_rear_wall", None, 0, "visual hull failed", "unable to assess")
-    seat = top - r["lid_thickness_mm"]
+        m("02_wc_front_to_rear_wall", None, 0, why or "no rear surface found", "unable to assess")
 
     if flush:
         z5, z95 = np.percentile(flush["pts"][:, 2], [5, 95])
@@ -296,14 +308,34 @@ def measure(P_wc_hull, wc_seed, flush, soap, bar, rear, rear_wall, side, cfg_el,
         m("04_soap_control_height", None, 0, "no soap dispenser candidate", "unable to assess")
 
     if bar is not None and seat is not None:
-        z5, z95 = np.percentile(bar["pts"][:, 2], [5, 95])
-        axis = (z5 + z95) / 2
-        m("05_bar_above_seat", axis - seat, np.hypot(r["bar_radius_mm"] / 2, r["lid_thickness_sigma_mm"]),
-          "bar axis (mid of tube points' z extent) minus seat top (lid top - lid thickness)",
-          f"bar axis {axis:.0f} mm, lid top {seat + r['lid_thickness_mm']:.0f} mm, lid thickness {r['lid_thickness_mm']} mm assumed")
+        axis, rms = bar_axis(bar["pts"], bar["dir"], r["bar_radius_mm"])
+        out["_bar_axis_mm"] = round(axis, 1)
+        m("05_bar_above_seat", axis - seat, np.hypot(rms, r["lid_thickness_sigma_mm"]),
+          "bar axis (circle of the tube radius fitted to the tube points' cross-section) minus seat top (lid top - lid thickness)",
+          f"bar axis {axis:.0f} mm (fit rms {rms:.1f} mm), lid top {top:.0f} mm, lid thickness {r['lid_thickness_mm']} mm assumed")
     else:
-        m("05_bar_above_seat", None, 0, "missing bar or seat", "unable to assess")
+        m("05_bar_above_seat", None, 0, "no WC found" if seat is None else "no horizontal grab bar found", "unable to assess")
     return out
+
+
+def bar_axis(pts, d, radius, half=40.0, step=1.0, clip=8.0):
+    """Grab-bar axis height (mm) and fit rms: a circle of the known tube radius fitted to the points' cross-section.
+
+    Cameras look down on the bar, so its points cover mostly the upper half of the tube and their mid-height sits
+    ~radius/2 above the axis. Grid search over the centre; residuals clipped at `clip` so stray points don't drag it.
+    The centre is kept at or below the points' median height: a near-flat top cap fits a circle hanging below it
+    equally well, and the cameras only ever see the top.
+    """
+    h = np.cross([0.0, 0.0, 1.0], d)
+    h /= np.linalg.norm(h)  # horizontal, across the bar
+    q = np.c_[pts @ h, pts[:, 2]]
+    c0 = np.median(q, 0)
+    g = np.arange(-half, half + step / 2, step)
+    C = c0 + np.stack(np.meshgrid(g, g[g <= 0], indexing="ij"), -1).reshape(-1, 2)
+    res = np.abs(np.linalg.norm(q[None] - C[:, None], axis=2) - radius)
+    cost = (np.minimum(res, clip) ** 2).mean(1)
+    best = cost.argmin()
+    return float(C[best, 1]), float(np.sqrt(cost[best]))
 
 
 # ---------- driver ----------
@@ -341,42 +373,48 @@ def run(cfg, model_dir, scale_path, seg_dir, out):
     keep = ~bad & (groups != None)  # noqa: E711
     cands = candidates(P[keep], groups[keep], votes[keep], walls)
 
-    wc = pick_wc(cands, r)
-    if wc is None:
-        raise RuntimeError("no WC candidate")
+    wc = pick_wc(cands, r)  # None -> the checks that need it report unable_to_assess
     rear, rear_wall, side = wall_roles(walls, wc, r["rear_surface"])
     basin = pick_basin(cands, r)
     flush = nearest(wall_mounted(cands.get("flush", []), r), wc)
     soap = nearest(wall_mounted(cands.get("soap", []), r), basin)
-    lines = horizontal_lines(P[keep & (groups == "bar")], r["bar_min_len_mm"])
-    lines = [L for L in lines if abs(L["dir"][:2] @ side["normal"]) < 0.26]  # parallel to the side wall (±15°)
-    bar = min(lines, key=lambda L: abs(np.median(signed_dist(L["pts"], side)))) if lines else None
+    bar = None
+    if side is not None:
+        lines = horizontal_lines(P[keep & (groups == "bar")], r["bar_min_len_mm"])
+        lines = [L for L in lines if abs(L["dir"][:2] @ side["normal"]) < 0.26]  # parallel to the side wall (±15°)
+        bar = min(lines, key=lambda L: abs(np.median(signed_dist(L["pts"], side)))) if lines else None
 
     # WC visual hull in a box in front of the rear surface, beside the side wall
-    inst = json.loads((Path(seg_dir) / "instances.json").read_text())
-    c = np.array(wc["centroid"])
-    roi = (np.r_[c[:2] - 700, 0], np.r_[c[:2] + 700, r["wc_top_mm"][1] + 100])
-    hull, n_views = visual_hull(rec, inst, to_model, roi, r["voxel_mm"], wc["pts"])
-    hull = hull[signed_dist(hull, rear) > 0]  # nothing behind the surface the WC is fixed to
+    hull, n_views = None, 0
+    if wc is not None:
+        inst = json.loads((Path(seg_dir) / "instances.json").read_text())
+        c = np.array(wc["centroid"])
+        roi = (np.r_[c[:2] - 700, 0], np.r_[c[:2] + 700, r["wc_top_mm"][1] + 100])
+        hull, n_views = visual_hull(rec, inst, to_model, roi, r["voxel_mm"], wc["pts"])
+        if rear is not None:
+            hull = hull[signed_dist(hull, rear) > 0]  # nothing behind the surface the WC is fixed to
 
     res = measure(hull, wc, flush, soap, bar, rear, rear_wall, side, r, S["rel_sigma"], r["voxel_mm"])
     res["_transform"] = {"c0": S["floor"]["point"], "B": to_room(np.zeros((1, 3)), np.array(S["floor"]["point"]),
                                                               np.array(S["floor"]["normal"]), 1.0)[1].tolist(),
                           "mm_per_unit": S["mm_per_unit"], "rel_sigma": S["rel_sigma"]}
-    res["_frame"] = {"rear": {"normal": rear["normal"].tolist(), "d": rear["d"]},
-                     "rear_wall": {"normal": rear_wall["normal"].tolist(), "d": rear_wall["d"]},
-                     "side": {"normal": side["normal"].tolist(), "d": side["d"]},
-                     "rear_to_wall_mm": round(abs(rear["d"] - rear_wall["d"]), 1), "hull_views": n_views,
-                     "hull_voxels": int(len(hull)), "ghost_points": int(bad.sum())}
+    plane = lambda w: None if w is None else {"normal": w["normal"].tolist(), "d": w["d"]}
+    res["_frame"] = {"rear": plane(rear), "rear_wall": plane(rear_wall), "side": plane(side),
+                     "rear_to_wall_mm": None if rear is None else round(abs(rear["d"] - rear_wall["d"]), 1),
+                     "hull_views": n_views, "hull_voxels": 0 if hull is None else int(len(hull)),
+                     "ghost_points": int(bad.sum())}
     strip = lambda c: None if c is None else {k: v for k, v in c.items() if k != "pts"}
     res["_elements"] = {"wc_seed": strip(wc), "basin": strip(basin), "flush": strip(flush), "soap": strip(soap),
                         "bar": None if bar is None else {"n_pts": len(bar["pts"]), "dir": bar["dir"].round(3).tolist(),
                                                          "length_mm": round(float(np.ptp(bar["pts"] @ bar["dir"])), 1)}}
     out.mkdir(parents=True, exist_ok=True)
     (out / "measurements.json").write_text(json.dumps(res, indent=1, default=float))
-    zs = wc["pts"][:, 2]
-    top = np.median(zs[zs >= np.median(zs)])
-    pts = {"wc_hull_band": hull[(hull[:, 2] > top - r["hull_band_mm"]) & (hull[:, 2] <= top)], "wc_seed": wc["pts"]}
+    pts = {}
+    if wc is not None:
+        top = res["_wc"]["lid_top_mm"]
+        pts["wc_seed"] = wc["pts"]
+        if hull is not None and len(hull):
+            pts["wc_hull_band"] = hull[(hull[:, 2] > top - r["hull_band_mm"]) & (hull[:, 2] <= top)]
     for k, c in {"basin": basin, "flush": flush, "soap": soap, "bar": bar}.items():
         if c is not None:
             pts[k] = c["pts"]

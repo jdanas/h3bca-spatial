@@ -174,12 +174,15 @@ def run(rules, ds, model_dir, seg_dir, geo_dir, out):
     F, T = M["_frame"], M["_transform"]
     c0, B, s = np.array(T["c0"]), np.array(T["B"]), T["mm_per_unit"]
     to_model = lambda P: c0 + (np.asarray(P) / s) @ B
-    if "bar" in E:
-        z5, z95 = np.percentile(E["bar"][:, 2], [5, 95])
-        M["_bar_axis_mm"] = (z5 + z95) / 2
 
-    plan_view(E, F, M, ev / "plan_view.png")
-    elevation(E, F, M, ev / "elevation.png")
+    # drawings need the walls they are drawn against; a missing wall already makes its checks unable_to_assess
+    drawn = set()
+    if F["side"] and F["rear"] and "wc_hull_band" in E:
+        plan_view(E, F, M, ev / "plan_view.png")
+        drawn.add("plan_view.png")
+    if F["side"]:  # ponytail: no side wall -> no elevation; draw against the rear surface if that case shows up
+        elevation(E, F, M, ev / "elevation.png")
+        drawn.add("elevation.png")
     rec = pycolmap.Reconstruction(model_dir)
     img_dir = ds["images"]["dir"]
     photos = {}
@@ -205,7 +208,7 @@ def run(rules, ds, model_dir, seg_dir, geo_dir, out):
                      "outcome": outcome, "margin": None if margin is None else round(margin, 1),
                      "near_threshold": near, "method": m["method"], "note": m["note"],
                      "reason": m["method"] if missing else "",
-                     "evidence": [f"evidence/{e}" for e in which[ck["id"][:2]] if e]})
+                     "evidence": [f"evidence/{e}" for e in which[ck["id"][:2]] if e and (e in drawn or e.startswith("photo_"))]})
     meta = {"k_sigma": rules["k_sigma"], "frame": F,
             "assumptions": ["seat top = closed-lid top - lid_thickness_mm (config)",
                             "soap control = dispenser bottom + soap_control_frac x height (config)",

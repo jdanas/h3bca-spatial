@@ -59,6 +59,17 @@ function RangeBar({ c, k }: { c: Check; k: number }) {
   );
 }
 
+/** One evidence picture; if the file is missing, a labelled tile instead of a broken-image icon. */
+function Evidence({ path, id }: { path: string; id: string }) {
+  const [missing, setMissing] = useState(false);
+  if (missing) return <span className="noimg" title={`${base}${path} not found`}>Picture not found<small>{path}</small></span>;
+  return (
+    <a href={`${base}${path}`} target="_blank" rel="noreferrer">
+      <img src={`${base}${path}`} alt={`Evidence for check ${id}: ${path}`} onError={() => setMissing(true)} />
+    </a>
+  );
+}
+
 // ?run=<id> shows a subset run from the photo picker; otherwise the main run in out/
 const run = typeof location !== "undefined" ? new URLSearchParams(location.search).get("run") : null;
 const base = run ? `/out/runs/${encodeURIComponent(run)}/` : "/out/";
@@ -128,11 +139,7 @@ function App() {
                 <td colSpan={5}>
                   {[c.reason, c.method, c.note].filter(Boolean).join(" · ")}
                   <div className="evidence">
-                    {c.evidence.map(p => (
-                      <a key={p} href={`${base}${p}`} target="_blank" rel="noreferrer">
-                        <img src={`${base}${p}`} alt={`Evidence for check ${c.id}: ${p}`} />
-                      </a>
-                    ))}
+                    {c.evidence.map(p => <Evidence key={p} path={p} id={c.id} />)}
                   </div>
                 </td>
               </tr>

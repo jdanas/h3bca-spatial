@@ -72,28 +72,28 @@ function App() {
       .then(setData, (e: Error) => setError(`${e.message}. Run the pipeline first, and serve the page from the project root.`));
   }, []);
 
-  if (error) return <p className="error">{error}</p>;
-  if (!data) return <p>Loading…</p>;
+  if (error) return <main><p className="error">{error}</p></main>;
+  if (!data) return <main><p>Loading…</p></main>;
   const k = data.meta?.k_sigma ?? 1;
   const count = (o: Check["outcome"]) => data.checks.filter(c => c.outcome === o).length;
   const near = data.checks.filter(c => c.near_threshold).length;
-  const summary = [
-    count("fail") && `${count("fail")} fail`,
-    count("pass") && `${count("pass")} pass`,
-    count("unable_to_assess") && `${count("unable_to_assess")} unable to assess`,
-    near && `${near} near a limit`,
-  ].filter(Boolean).join(" · ");
+  const stats: [string, number, string][] = [
+    ["fail", count("fail"), "Fail"],
+    ["pass", count("pass"), "Pass"],
+    ["unable_to_assess", count("unable_to_assess"), "Unable to assess"],
+    ["near", near, "Near a limit"],
+  ];
   return (
     <main>
-      <p className="nav">
-        {run && <><a href="/">← Main run</a> · </>}
-        <a href="#model">View 3D model →</a> · <a href="#pick">Pick photos and rerun →</a>
-      </p>
-      <h1>Accessible toilet: BCA compliance checks{run && <small> · subset run {run}</small>}</h1>
+      <h1>Accessible toilet: BCA compliance checks</h1>
       <p className="lead">
         {data.checks.length} dimensional checks from the BCA Code on Accessibility 2025, measured automatically from photos.
       </p>
-      <p className="summary">{summary}</p>
+      <div className="stats" role="list" aria-label="Summary">
+        {stats.map(([key, n, text]) => (
+          <div key={key} role="listitem" className={`stat ${key}`}><strong>{n}</strong>{text}</div>
+        ))}
+      </div>
       <p className="meta">
         {data.dataset && <>Dataset: {data.dataset}. </>}
         {data.scale && <>Scale {data.scale.mm_per_unit.toFixed(1)} mm/unit ± {(data.scale.rel_uncertainty * 100).toFixed(1)}%. </>}
@@ -150,6 +150,24 @@ function App() {
   );
 }
 
+const PAGES = [["", "Results"], ["#model", "3D model"], ["#pick", "Photos & runs"]] as const;
+
+function Nav({ hash }: { hash: string }) {
+  return (
+    <header className="topbar">
+      <nav className="in" aria-label="Main">
+        <a className="brand" href="#">BCA Toilet Checks</a>
+        <div className="tabs">
+          {PAGES.map(([h, text]) => (
+            <a key={h} href={h || "#"} aria-current={hash === h ? "page" : undefined}>{text}</a>
+          ))}
+        </div>
+        {run && <span className="runpill">Subset run {run} <a href="/">Main run</a></span>}
+      </nav>
+    </header>
+  );
+}
+
 function Root() {
   const [hash, setHash] = useState(location.hash);
   useEffect(() => {
@@ -157,16 +175,18 @@ function Root() {
     addEventListener("hashchange", f);
     return () => removeEventListener("hashchange", f);
   }, []);
-  if (hash === "#pick") return <Picker />;
-  if (hash === "#model")
-    return (
-      <main className="wide">
-        <p className="nav"><a href="#">← Results</a></p>
-        <h1>3D model{run && <small> · subset run {run}</small>}</h1>
-        <ModelView base={base} />
-      </main>
-    );
-  return <App />;
+  const page = PAGES.some(([h]) => h === hash) ? hash : "";
+  return (
+    <>
+      <Nav hash={page} />
+      {page === "#pick" ? <Picker /> : page === "#model" ? (
+        <main className="wide">
+          <h1>3D model</h1>
+          <ModelView base={base} />
+        </main>
+      ) : <App />}
+    </>
+  );
 }
 
 if (typeof document !== "undefined") createRoot(document.getElementById("root")!).render(<Root />);

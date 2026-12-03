@@ -219,7 +219,7 @@ python segment.py lift   config/dataset.toml out/colmap/sparse/0 out/scale.json 
 - RANSAC vertical planes, kept only if parallel or perpendicular to the main wall. This drops two diagonal false fits.
 - Normals point into the room, toward the cameras.
 - 211 points behind full-height walls are removed as mirror ghosts.
-- The room is about 1.7 × 1.8 m. The tile grout on the side wall is spaced about 300 mm (standard tiles), an independent scale check accurate to roughly 1–2%.
+- The room is about 1.7 × 1.8 m. The tile grout on the side wall looked about 300 mm apart, but that was eyeballed from a plot, not measured, so it cannot tell 174 from 180 mm/unit. It is not used as a scale check.
 
 **Roles**
 - Rear surface: the **ledge face** the WC hangs on, which is **168 mm** in front of the tiled wall and stands about 490 mm high.

@@ -1,0 +1,145 @@
+"""Stage 2: metric scale from a chessboard lying on the floor.
+
+Usage: python scale.py <dataset.toml> <sparse_model_dir> <out.json>
+
+Each valid chessboard view: corner pixels -> camera rays -> intersect with the RANSAC floor plane
+-> mean square size in model units. mm_per_unit = square_mm / mean over views.
+"""
+import json, sys, time, tomllib
+from pathlib import Path
+import cv2, numpy as np
+
+cv2.setNumThreads(4)  # keep a laptop usable
+
+
+def pose(im):
+    """World->camera rotation R (3x3) and translation t (3,) of a pycolmap Image."""
+    T = im.cam_from_world() if callable(im.cam_from_world) else im.cam_from_world
+    M = T.matrix()
+    return M[:, :3], M[:, 3]
+
+
+def camera_up(Rs):
+    """Average world 'up' from camera rotations: image y points down, people hold phones upright."""
+    up = -np.mean([R[1] for R in Rs], 0)
+    return up / np.linalg.norm(up)
+
+
+def fit_floor(X, up, max_tilt_deg=15, iters=3000, tol_frac=0.005, min_frac=0.03, seed=0):
+    """Lowest well-supported plane whose normal is within max_tilt_deg of up. Returns (point, unit normal toward up)."""
+    rng = np.random.default_rng(seed)
+    tol = tol_frac * np.ptp(X @ up)
+    best = None  # (height, inlier mask)
+    for _ in range(iters):
+        a, b, c = X[rng.choice(len(X), 3, replace=False)]
+        n = np.cross(b - a, c - a)
+        if np.linalg.norm(n) < 1e-12:
+            continue
+        n = n / np.linalg.norm(n) * np.sign(n @ up)
+        if n @ up < np.cos(np.radians(max_tilt_deg)):
+            continue
+        inl = np.abs((X - a) @ n) < tol
+        if inl.sum() < min_frac * len(X):
+            continue
+        h = a @ up
+        lower = best is None or h < best[0] - 5 * tol
+        same_better = best is not None and abs(h - best[0]) < 5 * tol and inl.sum() > best[1].sum()
+        if lower or same_better:
+            best = (h, inl)
+    if best is None:
+        raise RuntimeError("no floor plane found")
+    P = X[best[1]]
+    c0 = P.mean(0)
+    n = np.linalg.svd(P - c0)[2][-1]
+    return c0, n * np.sign(n @ up)
+
+
+def grid_residual(C):
+    """Max deviation of corners from a homography-fitted perfect grid, in squares (0 = perfect)."""
+    ideal = np.array([[x, y] for y in range(C.shape[0]) for x in range(C.shape[1])], np.float32)
+    H, _ = cv2.findHomography(ideal, C.reshape(-1, 2).astype(np.float32))
+    proj = cv2.perspectiveTransform(ideal[None], H)[0]
+    sq = np.linalg.norm(np.diff(C, axis=1), axis=-1).mean()
+    return np.linalg.norm(proj - C.reshape(-1, 2), axis=1).max() / sq
+
+
+def detect_board(path, pattern, max_residual):
+    """Full-pattern chessboard corners (rows x cols x 2, full-res pixels) or None. Detects at half size, refines at full."""
+    g = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+    small = cv2.resize(g, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
+    for flags in (cv2.CALIB_CB_ACCURACY | cv2.CALIB_CB_NORMALIZE_IMAGE, cv2.CALIB_CB_ACCURACY | cv2.CALIB_CB_EXHAUSTIVE):
+        ok, c = cv2.findChessboardCornersSB(small, tuple(pattern), flags=flags)
+        if not ok:
+            continue
+        c = cv2.cornerSubPix(g, (c * 2).astype(np.float32), (7, 7), (-1, -1),
+                             (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 50, 0.01))
+        C = c.reshape(pattern[1], pattern[0], 2)
+        if grid_residual(C) < max_residual:  # rejects drains/tiles the detector accepts
+            return C
+    return None
+
+
+def rays_to_plane(o, d, c0, n):
+    """Intersect rays o + s*d (d: Nx3) with plane (c0, n)."""
+    return o + (((c0 - o) @ n) / (d @ n))[:, None] * d
+
+
+def square_size(P):
+    """Mean edge length and its coefficient of variation for a rows x cols x 3 corner grid."""
+    e = np.concatenate([np.linalg.norm(np.diff(P, axis=0), axis=-1).ravel(),
+                        np.linalg.norm(np.diff(P, axis=1), axis=-1).ravel()])
+    return e.mean(), e.std() / e.mean()
+
+
+def measure_scale(cfg, rec):
+    cb = cfg["chessboard"]
+    if cb.get("on", "floor") != "floor":
+        raise NotImplementedError("board must lie on the floor")  # ponytail: wall boards need a local plane fit
+    img_dir = Path(cfg["images"]["dir"])
+    ims = list(rec.images.values())
+    X = np.array([p.xyz for p in rec.points3D.values()])
+    up = camera_up([pose(im)[0] for im in ims])
+    c0, n = fit_floor(X, up)
+
+    views = {}
+    for im in sorted(ims, key=lambda im: im.name):
+        C = detect_board(img_dir / im.name, cb["inner_corners"], cb["max_grid_residual"])
+        if C is None:
+            continue
+        R, t = pose(im)
+        rays = rec.cameras[im.camera_id].cam_from_img(C.reshape(-1, 2).astype(np.float64))
+        d = np.c_[rays, np.ones(len(rays))] @ R  # rows of R^T @ ray
+        P = rays_to_plane(-R.T @ t, d, c0, n).reshape(*C.shape[:2], 3)
+        s, cv = square_size(P)
+        views[im.name] = {"square_units": s, "edge_cv": cv, "grid_residual": grid_residual(C)}
+
+    if not views:
+        raise RuntimeError("chessboard not found in any registered image")
+    sizes = np.array([v["square_units"] for v in views.values()])
+    spread = sizes.std() / sizes.mean() if len(sizes) > 1 else max(v["edge_cv"] for v in views.values())
+    rel = float(np.hypot(cb["square_mm_sigma"] / cb["square_mm"], spread))
+    tilt = float(np.degrees(np.arccos(np.clip(n @ up, -1, 1))))
+    return {
+        "mm_per_unit": cb["square_mm"] / sizes.mean(),
+        "rel_sigma": rel,
+        "square_mm": cb["square_mm"], "square_mm_sigma": cb["square_mm_sigma"],
+        "cross_view_spread": float(spread),
+        "views": views,
+        "floor": {"point": c0.tolist(), "normal": n.tolist(), "tilt_vs_camera_up_deg": tilt},
+        "up": up.tolist(),
+        "warnings": (["only near-identical views may be used; spread understates error"] if len(views) < 3 else [])
+                    + ([f"floor normal {tilt:.0f} deg from camera-up"] if tilt > 20 else []),
+    }
+
+
+if __name__ == "__main__":
+    import pycolmap
+    cfg = tomllib.loads(Path(sys.argv[1]).read_text())
+    t = time.time()
+    res = measure_scale(cfg, pycolmap.Reconstruction(sys.argv[2]))
+    Path(sys.argv[3]).parent.mkdir(parents=True, exist_ok=True)
+    Path(sys.argv[3]).write_text(json.dumps(res, indent=1, default=float))
+    print(f"{len(res['views'])} board views: {list(res['views'])}")
+    print(f"scale = {res['mm_per_unit']:.2f} mm/unit ± {res['rel_sigma'] * 100:.1f}%  ({time.time() - t:.0f}s)")
+    for w in res["warnings"]:
+        print("WARNING:", w)

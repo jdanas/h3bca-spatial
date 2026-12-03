@@ -1,0 +1,44 @@
+# BCA Code on Accessibility in the Built Environment 2025, Chapter 5 (pp. 79-83).
+# The only place compliance limits live. Measurement code never reads these.
+
+k_sigma = 1.0   # decision interval = value ± k_sigma * u. Fully inside -> pass, fully outside -> fail,
+                # straddling a limit -> the point estimate decides and near_threshold = true
+
+[[check]]
+id = "01_wc_centreline_to_side_wall"
+clause = "5.8.6.1(a)"
+title = "WC centreline to side wall"
+elements = ["water closet (WC)", "side wall"]
+min_mm = 460
+max_mm = 480
+
+[[check]]
+id = "02_wc_front_to_rear_wall"
+clause = "5.8.6.1(b)"
+title = "Depth of toilet bowl (front edge to finished rear wall)"
+elements = ["water closet (WC)", "rear wall"]
+min_mm = 750
+
+[[check]]
+id = "03_flush_control_height"
+clause = "5.8.6.1(f)(ii)"
+title = "Flush control height above finished floor"
+elements = ["flush control", "floor"]
+min_mm = 800
+max_mm = 1100
+
+[[check]]
+id = "04_soap_control_height"
+clause = "5.8.3.1(b)(ii)"
+title = "Soap dispenser operable control height above finished floor"
+elements = ["soap dispenser", "floor"]
+min_mm = 900
+max_mm = 1200
+
+[[check]]
+id = "05_bar_above_seat"
+clause = "5.8.2.1(b)"
+title = "Horizontal grab bar centreline above WC seat"
+elements = ["horizontal grab bar", "WC seat"]
+min_mm = 280
+max_mm = 300

@@ -1,0 +1,44 @@
+{
+  "dataset": "MOCK: values from out/geometry/measurements.json, outcomes by the PLAN.md policy; evidence images not generated yet",
+  "scale": { "mm_per_unit": 180.9, "rel_uncertainty": 0.016 },
+  "checks": [
+    {
+      "id": "01", "title": "WC centreline to side wall", "clause": "5.8.6.1(a)",
+      "elements": ["WC", "side wall"], "value": 448.8, "unit": "mm", "u": 8.5,
+      "limit": { "min": 460, "max": 480 }, "outcome": "fail", "margin": -11.2, "near_threshold": false,
+      "method": "midpoint of the WC hull's extent across the side-wall normal",
+      "evidence": ["evidence/01.png"]
+    },
+    {
+      "id": "02", "title": "WC front edge to rear wall", "clause": "5.8.6.1(b)",
+      "elements": ["WC", "rear wall (ledge face)"], "value": 491.9, "unit": "mm", "u": 9.0,
+      "limit": { "min": 750 }, "outcome": "fail", "margin": -258.1, "near_threshold": false,
+      "method": "front-most WC hull point to the ledge face the WC is fixed to",
+      "note": "to the full-height tiled wall instead: 662 mm",
+      "evidence": ["evidence/02.png"]
+    },
+    {
+      "id": "03", "title": "Flush control height", "clause": "5.8.6.1(f)(ii)",
+      "elements": ["flush plate", "floor"], "value": 1011.3, "unit": "mm", "u": 49.6,
+      "limit": { "min": 800, "max": 1100 }, "outcome": "pass", "margin": 88.7, "near_threshold": false,
+      "method": "centre of the flush-plate points",
+      "evidence": ["evidence/03.png"]
+    },
+    {
+      "id": "04", "title": "Soap dispenser control height", "clause": "5.8.3.1(b)(ii)",
+      "elements": ["soap dispenser", "floor"], "value": 1016.4, "unit": "mm", "u": 52.7,
+      "limit": { "min": 900, "max": 1200 }, "outcome": "pass", "margin": 116.4, "near_threshold": false,
+      "method": "dispenser bottom + 0.25 × its height (push-pad position)",
+      "note": "control position is an assumption",
+      "evidence": ["evidence/04.png"]
+    },
+    {
+      "id": "05", "title": "Horizontal grab bar above seat", "clause": "5.8.2.1(b)",
+      "elements": ["horizontal grab bar", "WC seat"], "value": 284.7, "unit": "mm", "u": 12.1,
+      "limit": { "min": 280, "max": 300 }, "outcome": "pass", "margin": 4.7, "near_threshold": true,
+      "method": "bar axis minus seat top (lid top − lid thickness)",
+      "note": "lid thickness 20 mm assumed",
+      "evidence": ["evidence/05.png"]
+    }
+  ]
+}

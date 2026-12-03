@@ -1,0 +1,32 @@
+"""Synthetic checks for scale.py with known answers. Run: python test_scale.py"""
+import numpy as np
+from scale import fit_floor, rays_to_plane, square_size, grid_residual
+
+rng = np.random.default_rng(1)
+
+# room: floor z=0, wall x=0, ceiling z=2.5, plus a tabletop z=0.8 (must not win: not the lowest)
+floor = np.c_[rng.uniform(0, 2, 600), rng.uniform(0, 2, 600), rng.normal(0, 0.002, 600)]
+wall = np.c_[rng.normal(0, 0.002, 400), rng.uniform(0, 2, 400), rng.uniform(0, 2.5, 400)]
+ceil = np.c_[rng.uniform(0, 2, 400), rng.uniform(0, 2, 400), 2.5 + rng.normal(0, 0.002, 400)]
+table = np.c_[rng.uniform(1, 1.5, 300), rng.uniform(1, 1.5, 300), 0.8 + rng.normal(0, 0.002, 300)]
+X = np.r_[floor, wall, ceil, table]
+up = np.array([0.1, 0.05, 1.0]); up /= np.linalg.norm(up)  # camera-up is ~6 deg off true vertical
+c0, n = fit_floor(X, up)
+assert abs(c0[2]) < 0.01 and n[2] > 0.999, (c0, n)
+
+# board on the floor, 20 mm squares, 3x7 inner corners, seen obliquely from a camera at 1.3 m
+sq = 0.02
+grid = np.array([[[0.6 + i * sq, 0.4 + j * sq, 0.0] for i in range(3)] for j in range(7)])
+o = np.array([1.5, -0.5, 1.3])
+d = (grid.reshape(-1, 3) - o) * rng.uniform(0.5, 2, (21, 1))  # ray lengths arbitrary
+P = rays_to_plane(o, d, c0, n).reshape(7, 3, 3)
+s, cv = square_size(P)
+assert abs(s - sq) / sq < 0.005 and cv < 0.01, (s, cv)
+
+# grid check: a projected perfect grid passes, a scrambled one fails
+C = np.array([[[100 + 50 * i + 3 * j, 200 + 40 * j] for i in range(3)] for j in range(7)], float)
+assert grid_residual(C) < 0.01
+bad = C.copy(); bad[3, 1] += [20, -15]
+assert grid_residual(bad) > 0.05
+
+print("test_scale: all checks passed")

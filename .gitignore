@@ -1,0 +1,17 @@
+# Dataset (H3-supplied photos) and everything the pipeline generates
+data/
+out/
+
+# Model weights, downloaded on first run (mobileclip2_b.ts is TorchScript, not TypeScript)
+*.pt
+mobileclip2_b.ts
+
+# Compiled viewer binary: bun run --cwd web build
+h3-viewer
+
+# Local clutter
+web/node_modules/
+__pycache__/
+.DS_Store
+.claude/settings.local.json
+.env

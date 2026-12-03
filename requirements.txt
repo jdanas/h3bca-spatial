@@ -1,0 +1,6 @@
+# Python 3.12. CPU + Apple MPS; no CUDA needed.
+pycolmap==4.2.1
+ultralytics==8.4.226
+torch==2.15.0
+opencv-python-headless==5.1.0.95
+numpy==2.5.5

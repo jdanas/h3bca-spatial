@@ -1,0 +1,43 @@
+# Per-dataset inputs. Everything specific to one toilet lives here, never in code.
+
+[images]
+dir = "data/raw"
+
+[chessboard]
+inner_corners = [3, 7]   # cols, rows of inner corners: the 4x8-square half board
+square_mm = 19.6         # measured against the tape in the brief's reference photo (PLAN.md, "Scale")
+square_mm_sigma = 0.3    # tape is lifted/cupped in that photo; 19.55 mm is a lower bound
+on = "floor"             # the board lies on the floor plane
+max_grid_residual = 0.05 # reject detections whose corners deviate > 5% of a square from a perfect grid
+
+[segment]
+weights = "yoloe-26l-seg.pt"   # Ultralytics YOLOE-26 large, AGPL-3.0; downloaded on first run
+imgsz = 1280
+conf = 0.15                    # low on purpose: multi-view voting and 3D rules filter false hits
+device = "mps"                 # "cpu" also works; "cuda" on NVIDIA
+min_views = 2                  # a 3D point gets a label only if >= this many photos vote for it
+min_share = 0.5                # ... and those photos are >= this share of the photos that see it
+
+# prompt -> element group. Labels are candidates; stage 4 confirms them with 3D geometry.
+[segment.groups]
+ceramic = ["wall-hung toilet", "toilet lid", "toilet seat", "sink"]   # YOLOE confuses toilet/sink: split by height later
+flush = ["flush plate", "flush button"]
+soap = ["soap dispenser"]
+bar = ["grab bar"]
+decoy = ["floor drain", "emergency call button", "air freshener", "toilet paper dispenser"]
+
+# Generic 3D rules for picking elements among candidates (stage 4). Never the BCA limits themselves.
+[elements]
+wc_top_mm = [350, 550]       # a WC lid/seat top sits in this height band
+basin_top_mm = [700, 950]    # a basin rim sits in this band
+max_wall_dist_mm = 100       # flush plate / soap dispenser are mounted on a wall
+min_height_mm = 300          # anything lower is floor clutter (drains)
+max_height_mm = 1500         # anything higher is not a user control (air freshener)
+rear_surface = "ledge"       # "ledge": surface the WC is fixed to; "wall": nearest full-height wall behind it
+lid_thickness_mm = 20        # lid is closed in every photo: seat top = lid top - this
+lid_thickness_sigma_mm = 8
+soap_control_frac = 0.25     # push pad centre, as a fraction of dispenser height from its bottom
+bar_min_len_mm = 300
+bar_radius_mm = 16           # 32 mm tube
+voxel_mm = 5
+hull_band_mm = 120           # measure the WC hull only this far below the lid top (rim/seat/lid)

@@ -12,6 +12,8 @@ Measures five BCA 2025 Chapter 5 checks from ordinary photos of an accessible to
 | 04 Soap control height | 5.8.3.1(b)(ii) | 1051 ± 54 mm | 900–1200 | pass |
 | 05 Horizontal grab bar above seat | 5.8.2.1(b) | 294 ± 12 mm | 280–300 | pass, **near threshold** |
 
+These are the v0.1.0 results. Check 05 has since switched from the tube points' mid-height to a circle fit, which removes an upward bias of up to ~r/2 (~8 mm); rerun `python run.py` for the current value.
+
 Prebuilt 3D model, results and evidence for this dataset: `h3bca-outputs.zip` in the [v0.1.0 release](https://github.com/jdanas/h3bca-spatial/releases/tag/v0.1.0) (`out/` is not in git).
 
 "Near threshold" means the value ± u crosses a limit, so the outcome rests on the point estimate. Read 01 and 05 as unresolved at this accuracy, not as clear passes.
@@ -64,7 +66,7 @@ The checks have narrow windows (01 and 05 are 20 mm wide), so every value carrie
 | 02 | 5.8.6.1(b) | WC front edge ≥ 750 mm from the finished rear wall | p99.5 of the hull's distance from the rear surface |
 | 03 | 5.8.6.1(f)(ii) | Flush control 800–1100 mm above the floor | Centre of the flush-plate points' height range (p5–p95) |
 | 04 | 5.8.3.1(b)(ii) | Soap control 900–1200 mm above the floor | Dispenser bottom + 0.25 × its height (the push-pad) |
-| 05 | 5.8.2.1(b) | Horizontal grab bar centreline 280–300 mm above the seat | Bar axis height − (lid top − lid thickness) |
+| 05 | 5.8.2.1(b) | Horizontal grab bar centreline 280–300 mm above the seat Bar axis height (circle of the tube radius fitted to the bar points' cross-section) − (lid top − lid thickness) |
 
 Together they use every reference the frame provides: side wall, rear surface, floor and seat.
 
@@ -125,16 +127,16 @@ photos ─► 3a YOLOE masks ─► 3b vote mask labels onto 3D points (≥ 2 vi
 | 01, 02 | Voxel size (5 mm) |
 | 03 | Quarter of the plate's height range |
 | 04 | The push-pad offset itself |
-| 05 | Bar radius / 2 ⊕ lid-thickness σ (8 mm) |
+| 05 | Bar circle-fit rms ⊕ lid-thickness σ (8 mm) |
 
 - **pass** if `[v − k·u, v + k·u]` lies inside the limits; **fail** if it lies wholly outside. Otherwise the point estimate decides and `near_threshold: true` is set. `k = 1` (`config/rules.toml`).
-- **unable_to_assess** with a reason when an element or plane is not found.
+- **unable_to_assess** with a reason when an element or plane is not found (no WC, no side wall, no rear surface, no bar). The other checks still run.
 
 ### 7. Validation
 
 No ground truth was available, so validation is layered.
 
-- **Synthetic tests** (`test_geometry.py`): a room rotated 30° with known walls, a box WC, a cylinder bar and wall plates. All five checks are recovered within 6 mm (12 mm for 05, where only the tube's upper half has points).
+- **Synthetic tests** (`test_geometry.py`): a room rotated 30° with known walls, a box WC, a cylinder bar and wall plates. All five checks are recovered within 6 mm. For 05 only the tube's upper half has points: a plain mid-height read 10 mm high, the circle fit is within 1 mm, also with noise and stray points. Missing WC or walls give `unable_to_assess` with a reason.
 - **Synthetic scale test** (`test_scale.py`): floor fit with a decoy tabletop, oblique board, raised board (checks the 40 mm bias is removed), and grid-residual rejection.
 - **Decision-rule test** (`test_report.py`): pass, fail, near-threshold on both sides, one-sided limit, and unable_to_assess.
 - **On the real data:**

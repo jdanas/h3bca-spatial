@@ -2,8 +2,9 @@
 
 Usage: python scale.py <dataset.toml> <sparse_model_dir> <out.json>
 
-Each valid chessboard view: corner pixels -> camera rays -> intersect with the RANSAC floor plane
--> mean square size in model units. mm_per_unit = square_mm / mean over views.
+Each valid chessboard view: corner pixels -> camera rays -> intersect with a plane parallel to the RANSAC floor,
+lifted to the median height of the sparse points on the board -> mean square size in model units.
+mm_per_unit = square_mm / mean over views.
 """
 import json, sys, time, tomllib
 from pathlib import Path

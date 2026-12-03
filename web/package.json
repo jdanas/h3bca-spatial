@@ -6,7 +6,7 @@
     "dev": "bun serve.ts ../out",
     "mock": "bun serve.ts mock",
     "check": "tsc && bun test",
-    "build": "bun build --compile --minify serve.ts --outfile ../h3-viewer"
+    "build": "rm -rf dist && bun build ./index.html --outdir dist --production"
   },
   "dependencies": {
     "react": "^19.3.1",

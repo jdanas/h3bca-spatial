@@ -21,6 +21,16 @@
     .evidence { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
     .evidence img { height: 160px; border-radius: 4px; }
     .error { color: var(--fail); }
+    .lead { margin: 0 0 6px; }
+    .summary { font-size: 1.15rem; font-weight: 600; margin: 0 0 6px; }
+    td small { display: block; color: GrayText; }
+    h2 { font-size: 1.1rem; margin-top: 28px; }
+    .bar { position: relative; height: 14px; margin-top: 6px; min-width: 160px; background: color-mix(in srgb, CanvasText 8%, transparent); border-radius: 3px; }
+    .bar span { position: absolute; top: 0; height: 100%; }
+    .bar .ok { background: color-mix(in srgb, var(--pass) 35%, transparent); }
+    .bar .err { top: 6px; height: 2px; background: CanvasText; }
+    .bar .dot { width: 10px; height: 10px; top: 2px; margin-left: -5px; border-radius: 50%; background: var(--pass); border: 1px solid Canvas; }
+    .bar .dot.fail { background: var(--fail); } .bar .dot.unable_to_assess { background: var(--na); }
   </style>
 </head>
 <body>

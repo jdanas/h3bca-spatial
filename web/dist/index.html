@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BCA Toilet Checks</title>
+  <style>
+    :root { color-scheme: light dark; --pass: #1a7f37; --fail: #cf222e; --na: #6e7781; --warn: #9a6700; }
+    body { font: 15px/1.45 system-ui, sans-serif; margin: 0 auto; padding: 24px 16px; max-width: 1100px; }
+    h1 { font-size: 1.4rem; margin: 0 0 4px; }
+    .meta { color: GrayText; margin: 0 0 20px; }
+    .scroll { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid color-mix(in srgb, CanvasText 15%, transparent); vertical-align: top; }
+    th { font-weight: 600; white-space: nowrap; }
+    td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    tr.detail td { border-bottom-width: 2px; color: GrayText; font-size: 0.9em; padding-top: 0; }
+    .badge { display: inline-block; padding: 1px 8px; border-radius: 99px; color: white; font-weight: 600; font-size: 0.85em; }
+    .badge.pass { background: var(--pass); } .badge.fail { background: var(--fail); } .badge.unable_to_assess { background: var(--na); }
+    .near { color: var(--warn); font-weight: 600; font-size: 0.85em; display: block; margin-top: 2px; }
+    .evidence { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+    .evidence img { height: 160px; border-radius: 4px; }
+    .error { color: var(--fail); }
+    .lead { margin: 0 0 6px; }
+    .summary { font-size: 1.15rem; font-weight: 600; margin: 0 0 6px; }
+    td small { display: block; color: GrayText; }
+    h2 { font-size: 1.1rem; margin-top: 28px; }
+    .bar { position: relative; height: 14px; margin-top: 6px; min-width: 160px; background: color-mix(in srgb, CanvasText 8%, transparent); border-radius: 3px; }
+    .bar span { position: absolute; top: 0; height: 100%; }
+    .bar .ok { background: color-mix(in srgb, var(--pass) 35%, transparent); }
+    .bar .err { top: 6px; height: 2px; background: CanvasText; }
+    .bar .dot { width: 10px; height: 10px; top: 2px; margin-left: -5px; border-radius: 50%; background: var(--pass); border: 1px solid Canvas; }
+    .bar .dot.fail { background: var(--fail); } .bar .dot.unable_to_assess { background: var(--na); }
+  </style>
+<script type="module" crossorigin src="./index-9g369m15.js"></script></head>
+<body>
+  <div id="root"></div>
+  
+</body>
+</html>

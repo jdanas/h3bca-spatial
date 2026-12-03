@@ -1,4 +1,5 @@
-"""Stage 5: compare measurements with the BCA rules, write results.json / results.csv and evidence images.
+"""Stage 5: compare measurements with the BCA rules, write results.json / results.csv, evidence images
+and model.json (the 3D model in room-frame mm, for the web viewer).
 
 Usage: python report.py <rules.toml> <dataset.toml> <sparse_model_dir> <segment_dir> <geometry_dir> <out_dir>
 """
@@ -164,6 +165,57 @@ def photo_evidence(rec, inst, to_model, img_dir, P, group, title, color, path):
 
 # ---------- driver ----------
 
+# ---------- 3D model for the web viewer ----------
+def dimensions(E, F, M, rows):
+    """One 3D line per measured check, from reference to element, so the viewer can draw what was measured.
+    Each line has exactly the measured length; 01/02 run along the wall normals at lid height, 03-05 are vertical."""
+    by_id, dims = {r["id"]: r for r in rows}, []
+    foot = lambda p, w: p - sd(p, w) * np.r_[w["normal"], 0]  # nearest point on a vertical wall plane
+    nrm = lambda w: np.r_[w["normal"], 0]
+    add = lambda cid, a, b: dims.append({"id": cid, "from": np.round(a, 1).tolist(), "to": np.round(b, 1).tolist(),
+                                         **{k: by_id[cid][k] for k in ("title", "value", "u", "outcome", "near_threshold", "limit")}})
+    v = lambda cid: by_id[cid]["value"] if cid in by_id else None
+    wc, lid = E.get("wc_hull_band"), M.get("_wc", {}).get("lid_top_mm")
+    if wc is not None and lid is not None and F.get("side"):
+        p = np.r_[wc[:, :2].mean(0), lid]
+        if v("01") is not None:  # p moved onto the WC centreline, then back to the side wall
+            p = p - (sd(p, F["side"]) - v("01")) * nrm(F["side"])
+            add("01", foot(p, F["side"]), p)
+        if v("02") is not None and F.get("rear"):
+            a = foot(p, F["rear"])
+            add("02", a, a + v("02") * nrm(F["rear"]))
+    for cid, el in (("03", "flush"), ("04", "soap")):
+        if v(cid) is not None and el in E:
+            xy = E[el][:, :2].mean(0)
+            add(cid, np.r_[xy, 0], np.r_[xy, v(cid)])
+    if v("05") is not None and "bar" in E and "_bar_axis_mm" in M:
+        xy = E["bar"][np.argmin(np.linalg.norm(E["bar"][:, :2] - (wc[:, :2].mean(0) if wc is not None else 0), axis=1)), :2]
+        add("05", np.r_[xy, M["_bar_axis_mm"] - v("05")], np.r_[xy, M["_bar_axis_mm"]])
+    return dims
+
+
+def model_json(rec, seg_dir, E, F, M, rows, to_room, path):
+    """Sparse points (with their 3D label), WC hull band, picked elements, walls, cameras and the measured
+    dimensions with their outcome, in room-frame mm."""
+    labels = json.loads((Path(seg_dir) / "points.json").read_text())
+    ids = list(rec.points3D)
+    P = to_room(np.array([rec.points3D[i].xyz for i in ids]))
+    lo, hi = np.percentile(P, 1, 0) - 300, np.percentile(P, 99, 0) + 300
+    keep = np.all((P > lo) & (P < hi), 1)  # drop far outliers so the viewer frames the room
+    groups = ["", *sorted({v["group"] for v in labels.values()})]
+    g = [groups.index(labels.get(str(i), {}).get("group", "")) for i in ids]
+    flat = lambda X: np.round(np.asarray(X), 0).astype(int).ravel().tolist()
+    cams = sorted((im.name, im.projection_center()) for im in rec.images.values() if im.has_pose)
+    path.write_text(json.dumps({
+        "points": flat(P[keep]), "groups": groups, "group": [x for x, k in zip(g, keep) if k],
+        "hull": flat(E["wc_hull_band"][::8]) if "wc_hull_band" in E else [],  # ponytail: 1/8 of the voxels keeps it ~200 KB
+        "elements": {k: flat(E[k]) for k in ("flush", "soap", "bar", "basin") if k in E},
+        "walls": {k: F[k] for k in ("side", "rear", "rear_wall") if F.get(k)},
+        "dimensions": dimensions(E, F, M, rows),
+        "cameras": {"names": [n for n, _ in cams], "xyz": flat(to_room(np.array([c for _, c in cams]))) if cams else []},
+    }, separators=(",", ":")))
+
+
 def run(rules, ds, model_dir, seg_dir, geo_dir, out):
     import pycolmap
     geo_dir, out = Path(geo_dir), Path(out)
@@ -174,6 +226,8 @@ def run(rules, ds, model_dir, seg_dir, geo_dir, out):
     F, T = M["_frame"], M["_transform"]
     c0, B, s = np.array(T["c0"]), np.array(T["B"]), T["mm_per_unit"]
     to_model = lambda P: c0 + (np.asarray(P) / s) @ B
+    to_room = lambda X: (np.asarray(X) - c0) @ B.T * s
+    scale_warnings = json.loads((out / "scale.json").read_text()).get("warnings", []) if (out / "scale.json").exists() else []
 
     # drawings need the walls they are drawn against; a missing wall already makes its checks unable_to_assess
     drawn = set()
@@ -209,11 +263,13 @@ def run(rules, ds, model_dir, seg_dir, geo_dir, out):
                      "near_threshold": near, "method": m["method"], "note": m["note"],
                      "reason": m["method"] if missing else "",
                      "evidence": [f"evidence/{e}" for e in which[ck["id"][:2]] if e and (e in drawn or e.startswith("photo_"))]})
+    model_json(rec, seg_dir, E, F, M, rows, to_room, out / "model.json")
     meta = {"k_sigma": rules["k_sigma"], "frame": F,
             "assumptions": ["seat top = closed-lid top - lid_thickness_mm (config)",
                             "soap control = dispenser bottom + soap_control_frac x height (config)",
                             "02 rear surface = face the WC is fixed to (config rear_surface); tiled-wall value in note"]}
-    (out / "results.json").write_text(json.dumps({"dataset": img_dir, "scale": {"mm_per_unit": s, "rel_uncertainty": T["rel_sigma"]},
+    (out / "results.json").write_text(json.dumps({"dataset": img_dir, "scale": {"mm_per_unit": s, "rel_uncertainty": T["rel_sigma"],
+                                                          "warnings": scale_warnings},
                                                 "checks": rows, "meta": meta}, indent=1))
     with open(out / "results.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))

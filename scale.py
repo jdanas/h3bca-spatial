@@ -3,8 +3,10 @@
 Usage: python scale.py <dataset.toml> <sparse_model_dir> <out.json>
 
 Each valid chessboard view: corner pixels -> camera rays -> intersect with a plane parallel to the RANSAC floor,
-lifted to the median height of the sparse points on the board -> mean square size in model units.
-mm_per_unit = square_mm / mean over views.
+lifted to the board's height -> mean square size in model units. mm_per_unit = square_mm / mean over views.
+Board height: median of the sparse points on the board if there are >= min_board_points, else the configured
+board_top_above_floor_mm (with its sigma added to the uncertainty). Only a few points ever land on a plain board,
+and which ones depends on the photo set, so the configured value is what keeps subsets consistent.
 """
 import json, sys, time, tomllib
 from pathlib import Path
@@ -93,11 +95,25 @@ def square_size(P):
 
 
 def board_height(rec, im, px, sq_px, c0, n):
-    """Median height above the floor plane of the sparse 3D points seen on the board in this view; None if none."""
+    """(median height above the floor plane of the sparse 3D points seen on the board in this view or None, count)."""
     hull = cv2.convexHull(px.astype(np.float32))
     on = [rec.points3D[p.point3D_id].xyz for p in im.points2D if p.has_point3D()
           and cv2.pointPolygonTest(hull, (float(p.xy[0]), float(p.xy[1])), True) > -0.5 * sq_px]
-    return float(np.median((np.array(on) - c0) @ n)) if on else None
+    return (float(np.median((np.array(on) - c0) @ n)) if on else None), len(on)
+
+
+def solve_scale(views, square_mm, offset_mm, c0, n, iters=5):
+    """mm_per_unit from views [(o, d, shape, h_units or None)]. A view with h None is lifted by offset_mm, which needs
+    the scale itself (offset_units = offset_mm / mm_per_unit): fixed-point iteration, converges in ~3 steps
+    because the lift moves the scale by only a few %. Returns (mm_per_unit, per-view square sizes in units)."""
+    s = None
+    for _ in range(iters):
+        q = []
+        for o, d, shape, h in views:
+            lift = h if h is not None else (offset_mm / s if s else 0.0)
+            q.append(square_size(rays_to_plane(o, d, c0 + n * lift, n).reshape(*shape, 3)))
+        s = square_mm / np.mean([x[0] for x in q])
+    return s, q
 
 
 def measure_scale(cfg, rec):
@@ -110,7 +126,9 @@ def measure_scale(cfg, rec):
     up = camera_up([pose(im)[0] for im in ims])
     c0, n = fit_floor(X, up)
 
-    views = {}
+    min_pts = cb.get("min_board_points", 3)
+    off_mm, off_sigma = cb.get("board_top_above_floor_mm", 0.0), cb.get("board_top_above_floor_sigma_mm", 0.0)
+    views, raw = {}, []
     for im in sorted(ims, key=lambda im: im.name):
         C = detect_board(img_dir / im.name, cb["inner_corners"], cb["max_grid_residual"])
         if C is None:
@@ -121,20 +139,27 @@ def measure_scale(cfg, rec):
         d = np.c_[rays, np.ones(len(rays))] @ R  # rows of R^T @ ray
         # Lift onto the board's own height, not the global floor fit: here the board top sits ~40 mm above it
         # (~20 mm floor fall toward the drain + ~20 mm board thickness), which made squares read 3.5% large.
-        h = board_height(rec, im, px, np.median(np.linalg.norm(np.diff(C, axis=1), axis=2)), c0, n)
-        P = rays_to_plane(-R.T @ t, d, c0 + n * (h or 0.0), n).reshape(*C.shape[:2], 3)
-        s, cv = square_size(P)
-        views[im.name] = {"square_units": s, "edge_cv": cv, "grid_residual": grid_residual(C),
-                          "board_height_units": h}
+        h, n_on = board_height(rec, im, px, np.median(np.linalg.norm(np.diff(C, axis=1), axis=2)), c0, n)
+        raw.append((im.name, -R.T @ t, d, C, h if n_on >= min_pts else None, h, n_on))
 
-    if not views:
+    if not raw:
         raise RuntimeError("chessboard not found in any registered image")
+    mm_per_unit, q = solve_scale([(o, d, C.shape[:2], h) for _, o, d, C, h, _, _ in raw], cb["square_mm"], off_mm, c0, n)
+    off_rel = 0.0
+    for (name, o, d, C, h, h_pts, n_on), (size, cv) in zip(raw, q):
+        cam_mm = ((o - c0) @ n) * mm_per_unit - (off_mm if h is None else h * mm_per_unit)  # camera above board top
+        if h is None:
+            off_rel = max(off_rel, off_sigma / cam_mm)  # a lift error of sigma moves the scale by sigma / distance
+        views[name] = {"square_units": size, "edge_cv": cv, "grid_residual": grid_residual(C),
+                       "board_height_source": "points" if h is not None else "config",
+                       "board_points": n_on, "board_height_points_mm": None if h_pts is None else h_pts * mm_per_unit,
+                       "camera_above_board_mm": cam_mm}
     sizes = np.array([v["square_units"] for v in views.values()])
     spread = sizes.std() / sizes.mean() if len(sizes) > 1 else max(v["edge_cv"] for v in views.values())
-    rel = float(np.hypot(cb["square_mm_sigma"] / cb["square_mm"], spread))
+    rel = float(np.sqrt((cb["square_mm_sigma"] / cb["square_mm"]) ** 2 + spread ** 2 + off_rel ** 2))
     tilt = float(np.degrees(np.arccos(np.clip(n @ up, -1, 1))))
     return {
-        "mm_per_unit": cb["square_mm"] / sizes.mean(),
+        "mm_per_unit": mm_per_unit,
         "rel_sigma": rel,
         "square_mm": cb["square_mm"], "square_mm_sigma": cb["square_mm_sigma"],
         "cross_view_spread": float(spread),
@@ -142,8 +167,8 @@ def measure_scale(cfg, rec):
         "floor": {"point": c0.tolist(), "normal": n.tolist(), "tilt_vs_camera_up_deg": tilt},
         "up": up.tolist(),
         "warnings": (["only near-identical views may be used; spread understates error"] if len(views) < 3 else [])
-                    + (["no sparse points on the board: lifted onto the global floor fit (biased by board thickness)"]
-                       if any(v["board_height_units"] is None for v in views.values()) else [])
+                    + ([f"fewer than {min_pts} sparse points on the board: used board_top_above_floor_mm = {off_mm} ± {off_sigma}"]
+                       if any(v["board_height_source"] == "config" for v in views.values()) else [])
                     + ([f"floor normal {tilt:.0f} deg from camera-up"] if tilt > 20 else []),
     }
 

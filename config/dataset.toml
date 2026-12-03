@@ -9,6 +9,13 @@ square_mm = 19.6         # measured against the tape in the brief's reference ph
 square_mm_sigma = 0.3    # tape is lifted/cupped in that photo; 19.55 mm is a lower bound
 on = "floor"             # the board lies on the floor plane
 max_grid_residual = 0.05 # reject detections whose corners deviate > 5% of a square from a perfect grid
+# Board top above the fitted floor plane, used when fewer than min_board_points sparse points land on the board.
+# Here: ~20 mm board + ~20 mm floor fall toward the drain; 1-2 on-board points with all 116 photos read 41.7 mm.
+# Plain board squares give few sparse points, and which ones depends on the photo set (photo 21 supplies them here),
+# so measuring it per run made the scale jump 3.2% between photo subsets.
+board_top_above_floor_mm = 40
+board_top_above_floor_sigma_mm = 10
+min_board_points = 3
 
 [segment]
 weights = "yoloe-26l-seg.pt"   # Ultralytics YOLOE-26 large, AGPL-3.0; downloaded on first run

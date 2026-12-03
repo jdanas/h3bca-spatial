@@ -31,6 +31,39 @@
     .bar .err { top: 6px; height: 2px; background: CanvasText; }
     .bar .dot { width: 10px; height: 10px; top: 2px; margin-left: -5px; border-radius: 50%; background: var(--pass); border: 1px solid Canvas; }
     .bar .dot.fail { background: var(--fail); } .bar .dot.unable_to_assess { background: var(--na); }
+    .nav { margin: 0 0 8px; }
+    h1 small { font-size: 0.6em; color: GrayText; font-weight: 400; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+    button { font: inherit; padding: 4px 12px; border-radius: 6px; border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); background: Canvas; color: CanvasText; cursor: pointer; }
+    button.primary { background: #0969da; color: white; border-color: #0969da; font-weight: 600; }
+    button:disabled { opacity: 0.5; cursor: default; }
+    .chip { display: inline-block; padding: 0 6px; margin: 1px 3px 1px 0; border-radius: 4px; font-size: 0.8em; background: color-mix(in srgb, CanvasText 10%, transparent); }
+    .chip.ok { background: color-mix(in srgb, var(--pass) 25%, transparent); }
+    .chip.thin { background: color-mix(in srgb, var(--warn) 25%, transparent); }
+    .chip.missing { background: color-mix(in srgb, var(--fail) 25%, transparent); }
+    .lvl.ok { color: var(--pass); } .lvl.thin { color: var(--warn); } .lvl.missing { color: var(--fail); font-weight: 600; }
+    .state.done { color: var(--pass); } .state.failed, .state.interrupted { color: var(--fail); } .state.running { color: var(--warn); }
+    .runs { padding-left: 18px; }
+    .log { background: color-mix(in srgb, CanvasText 7%, transparent); padding: 8px; border-radius: 6px; font-size: 0.8em; overflow-x: auto; white-space: pre-wrap; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-top: 16px; }
+    .photo { position: relative; padding: 0; border: 3px solid transparent; border-radius: 8px; overflow: hidden; opacity: 0.45; text-align: left; }
+    .photo.on { border-color: #0969da; opacity: 1; }
+    .photo img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; background: color-mix(in srgb, CanvasText 8%, transparent); }
+    .photo .num { position: absolute; top: 4px; left: 4px; background: #000a; color: white; font-size: 0.75em; padding: 0 5px; border-radius: 4px; }
+    .photo .tags { position: absolute; bottom: 2px; left: 2px; right: 2px; }
+    .photo .tags .chip { background: #000b; color: white; }
+    body:has(main.wide) { max-width: none; }
+    .model { display: flex; flex-wrap: wrap; gap: 12px; }
+    .model .canvas { flex: 1 1 500px; height: 72vh; min-height: 360px; border-radius: 8px; overflow: hidden; }
+    .model .layers { flex: 0 1 250px; font-size: 0.9em; }
+    .model label { display: flex; align-items: center; gap: 6px; margin: 3px 0; cursor: pointer; }
+    .model .sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; outline: 1px solid #0004; }
+    .model small { display: block; color: GrayText; margin-top: 8px; }
+    .model .canvas { position: relative; }
+    .dimlabel { background: #111418dd; color: #fff; font-size: 12px; padding: 1px 6px; border-radius: 4px; border-left: 4px solid; white-space: nowrap; }
+    .dimlist { list-style: none; padding: 0; margin: 0 0 10px; }
+    .dimlist button { width: 100%; text-align: left; margin: 0 0 4px; border-left: 5px solid; font-size: 0.85em; }
+    .camphoto { margin: 12px 0 0; } .camphoto img { max-height: 320px; border-radius: 6px; display: block; }
   </style>
 </head>
 <body>

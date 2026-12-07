@@ -44,7 +44,7 @@ The pipeline's output is `out/results.json`, `out/results.csv` and `out/evidence
 
     python -m http.server 8000
 
-and open http://localhost:8000/web/dist/ . No extra install is needed; the page is prebuilt and only reads `out/`.
+and open http://localhost:8000/web/dist/ . Build the page once first (`bun install --cwd web && bun run --cwd web build`); it only reads `out/`.
 
 To pick a subset of photos and rerun the checks on just those, use the Bun server instead (`bun install --cwd web` once):
 

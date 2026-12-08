@@ -18,7 +18,7 @@ F = {"side": {"normal": ns.tolist(), "d": 100.0}, "rear": {"normal": nr.tolist()
 g = np.random.default_rng(0).uniform([-180, 0], [180, 500], (500, 2))  # across, out from rear
 wc = np.c_[(100 + 470 + g[:, :1]) * ns + (-50 + g[:, 1:]) * nr, np.full(500, 480.0)]
 E = {"wc_hull_band": wc, "flush": np.array([[0, 0, 1000.0], [10, 10, 1020]]), "bar": np.array([[5, 5, 760.0], [600, 5, 760]])}
-M = {"_wc": {"lid_top_mm": 480.0}, "_bar_axis_mm": 760.0}
+M = {"_wc": {"top_mm": 480.0, "lid": "closed"}, "_bar_axis_mm": 760.0}
 rows = [{"id": i, "title": i, "value": v, "u": 5, "outcome": "pass", "near_threshold": False, "limit": {}}
         for i, v in (("01", 470.0), ("02", 500.0), ("03", 1010.0), ("04", None), ("05", 290.0))]
 D = {d["id"]: d for d in dimensions(E, F, M, rows)}

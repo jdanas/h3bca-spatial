@@ -123,8 +123,29 @@ def horiz_dist(a, b):
 
 # ---------- element picking (generic 3D rules from config [elements]) ----------
 
+def wc_top(pts, r):
+    """Top of the WC (room mm): the closed lid's top, or with the lid raised the seat top. None if not found.
+
+    Closed: median of the upper half of the points (flat lid top from sparse points; hull tops are unreliable).
+    Raised: the densest 10 mm height layer inside wc_top_mm. The seat is horizontal, so its points share one height;
+    the raised lid is vertical and spreads its points over ~400 mm."""
+    z = pts[:, 2]
+    if r["lid"] == "closed":
+        return float(np.median(z[z >= np.median(z)]))
+    lo, hi = r["wc_top_mm"]
+    zb = z[(z >= lo) & (z <= hi)]
+    if len(zb) < 3:
+        return None
+    n, e = np.histogram(zb, np.arange(lo, hi + 10, 10))
+    k = n.argmax()
+    return float(np.median(zb[(zb >= e[k] - 5) & (zb <= e[k + 1] + 5)]))
+
+
 def pick_wc(cands, r):
-    ok = [c for c in cands.get("ceramic", []) if r["wc_top_mm"][0] <= c["z"][2] <= r["wc_top_mm"][1]]
+    if r["lid"] not in ("closed", "raised"):
+        raise ValueError(f'[elements] lid must be "closed" or "raised", got {r["lid"]!r}')
+    top = (lambda c: c["z"][2]) if r["lid"] == "closed" else (lambda c: wc_top(c["pts"], r))
+    ok = [c for c in cands.get("ceramic", []) if (t := top(c)) is not None and r["wc_top_mm"][0] <= t <= r["wc_top_mm"][1]]
     return max(ok, key=lambda c: c["support"]) if ok else None
 
 
@@ -142,8 +163,12 @@ def nearest(cands, anchor):
     return min(cands, key=lambda c: horiz_dist(c["centroid"], anchor["centroid"])) if cands and anchor else None
 
 
-def wall_roles(walls, wc, rear_mode):
-    """Rear surface: nearest wall in front of which the WC sits. Side wall: nearest wall perpendicular to it.
+def wall_roles(walls, wc):
+    """Rear surface: the face the WC is fixed to (a ledge if there is one): the wall in front of which the WC sits that
+    its points come closest to (p5). Not the wall nearest its centre: a deep pan's centre can be further from the rear
+    surface than from the side wall, while the WC still touches the rear surface and keeps clear of the side wall.
+    Rear wall: the nearest full-height wall parallel to it (the rear surface itself when there is no ledge).
+    Side wall: the nearest wall perpendicular to the rear surface.
     Returns (rear, rear_wall, side); a role is None when no wall fits it (no WC -> all None)."""
     if wc is None:
         return None, None, None
@@ -151,12 +176,12 @@ def wall_roles(walls, wc, rear_mode):
     front = [w for w in walls if signed_dist(c, w) > 0]
     if not front:
         return None, None, None
-    rear = min(front, key=lambda w: signed_dist(c, w))
+    rear = min(front, key=lambda w: np.percentile(signed_dist(np.asarray(wc["pts"]), w), 5))
     full = [w for w in front if abs(w["normal"] @ rear["normal"]) > 0.98 and w["z_range"][1] - w["z_range"][0] > 1500]
     rear_wall = min(full, key=lambda w: signed_dist(c, w)) if full else rear
     sides = [w for w in front if abs(w["normal"] @ rear["normal"]) < 0.17]
     side = min(sides, key=lambda w: signed_dist(c, w)) if sides else None
-    return (rear if rear_mode == "ledge" else rear_wall), rear_wall, side
+    return rear, rear_wall, side
 
 
 def horizontal_lines(Q, min_len, tol=25.0, max_tilt_deg=5, iters=3000, n_lines=4, seed=0):
@@ -264,14 +289,15 @@ def measure(P_wc_hull, wc_seed, flush, soap, bar, rear, rear_wall, side, cfg_el,
                     "u_mm": None if u is None else round(u, 1), "method": method, "note": note}
 
     H = P_wc_hull
-    top = seat = None
-    if wc_seed is not None:
-        zs = wc_seed["pts"][:, 2]
-        top = float(np.median(zs[zs >= np.median(zs)]))  # flat lid top from sparse points; hull tops are unreliable
-        seat = top - r["lid_thickness_mm"]
-        out["_wc"] = {"lid_top_mm": round(top, 1)}
+    closed = r["lid"] == "closed"
+    top = wc_top(wc_seed["pts"], r) if wc_seed is not None else None
+    seat = u_seat = None
+    if top is not None:
+        seat = top - r["lid_thickness_mm"] if closed else top
+        u_seat = r["lid_thickness_sigma_mm"] if closed else 5.0  # ponytail: half the 10 mm layer; use the layer spread once real raised-lid data exists
+        out["_wc"] = {"top_mm": round(top, 1), "lid": r["lid"]}
     hull_ok = top is not None and H is not None and len(H) > 100
-    why = "no WC found" if wc_seed is None else "WC visual hull failed" if not hull_ok else ""
+    why = "no WC found" if top is None else "WC visual hull failed" if not hull_ok else ""
     if hull_ok:
         band = (H[:, 2] > top - r["hull_band_mm"]) & (H[:, 2] <= top)  # rim/seat/lid: widest and front-most part
         out["_wc"]["band_voxels"] = int(band.sum())
@@ -285,9 +311,10 @@ def measure(P_wc_hull, wc_seed, flush, soap, bar, rear, rear_wall, side, cfg_el,
         m("01_wc_centreline_to_side_wall", None, 0, why or "no side wall found", "unable to assess")
     if hull_ok and rear is not None:
         front = np.percentile(signed_dist(H[band], rear), 99.5)
+        ledge = rear is not rear_wall
         m("02_wc_front_to_rear_wall", front, voxel,
-          f"front-most WC hull point (p99.5, lid/rim band) to the {'ledge face the WC is fixed to' if rear is not rear_wall else 'rear wall'}",
-          f"to the full-height tiled wall instead: {np.percentile(signed_dist(H[band], rear_wall), 99.5):.0f} mm")
+          f"front-most WC hull point (p99.5, lid/rim band) to the rear surface ({'ledge face the WC is fixed to' if ledge else 'wall the WC is fixed to'})",
+          f"to the full-height wall behind the ledge instead: {np.percentile(signed_dist(H[band], rear_wall), 99.5):.0f} mm" if ledge else "")
         out["_wc"]["front_mm"] = round(float(front), 1)
     else:
         m("02_wc_front_to_rear_wall", None, 0, why or "no rear surface found", "unable to assess")
@@ -310,9 +337,11 @@ def measure(P_wc_hull, wc_seed, flush, soap, bar, rear, rear_wall, side, cfg_el,
     if bar is not None and seat is not None:
         axis, rms = bar_axis(bar["pts"], bar["dir"], r["bar_radius_mm"])
         out["_bar_axis_mm"] = round(axis, 1)
-        m("05_bar_above_seat", axis - seat, np.hypot(rms, r["lid_thickness_sigma_mm"]),
-          "bar axis (circle of the tube radius fitted to the tube points' cross-section) minus seat top (lid top - lid thickness)",
-          f"bar axis {axis:.0f} mm (fit rms {rms:.1f} mm), lid top {top:.0f} mm, lid thickness {r['lid_thickness_mm']} mm assumed")
+        m("05_bar_above_seat", axis - seat, np.hypot(rms, u_seat),
+          "bar axis (circle of the tube radius fitted to the tube points' cross-section) minus seat top "
+          + ("(lid top - lid thickness)" if closed else "(measured: densest height layer of the WC points, lid raised)"),
+          f"bar axis {axis:.0f} mm (fit rms {rms:.1f} mm), "
+          + (f"lid top {top:.0f} mm, lid thickness {r['lid_thickness_mm']} mm assumed" if closed else f"seat top {seat:.0f} mm"))
     else:
         m("05_bar_above_seat", None, 0, "no WC found" if seat is None else "no horizontal grab bar found", "unable to assess")
     return out
@@ -374,7 +403,7 @@ def run(cfg, model_dir, scale_path, seg_dir, out):
     cands = candidates(P[keep], groups[keep], votes[keep], walls)
 
     wc = pick_wc(cands, r)  # None -> the checks that need it report unable_to_assess
-    rear, rear_wall, side = wall_roles(walls, wc, r["rear_surface"])
+    rear, rear_wall, side = wall_roles(walls, wc)
     basin = pick_basin(cands, r)
     flush = nearest(wall_mounted(cands.get("flush", []), r), wc)
     soap = nearest(wall_mounted(cands.get("soap", []), r), basin)
@@ -410,8 +439,8 @@ def run(cfg, model_dir, scale_path, seg_dir, out):
     out.mkdir(parents=True, exist_ok=True)
     (out / "measurements.json").write_text(json.dumps(res, indent=1, default=float))
     pts = {}
-    if wc is not None:
-        top = res["_wc"]["lid_top_mm"]
+    if "_wc" in res:
+        top = res["_wc"]["top_mm"]
         pts["wc_seed"] = wc["pts"]
         if hull is not None and len(hull):
             pts["wc_hull_band"] = hull[(hull[:, 2] > top - r["hull_band_mm"]) & (hull[:, 2] <= top)]

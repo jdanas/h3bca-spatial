@@ -5,7 +5,7 @@ dir = "data/raw"
 
 [chessboard]
 inner_corners = [3, 7]   # cols, rows of inner corners: the 4x8-square half board
-square_mm = 19.6         # measured against the tape in the brief's reference photo (PLAN.md, "Scale")
+square_mm = 19.6         # measured against the tape in the brief's reference photo (README §5, "Square size")
 square_mm_sigma = 0.3    # tape is lifted/cupped in that photo; 19.55 mm is a lower bound
 on = "floor"             # the board lies on the floor plane
 max_grid_residual = 0.05 # reject detections whose corners deviate > 5% of a square from a perfect grid
@@ -40,8 +40,8 @@ basin_top_mm = [700, 950]    # a basin rim sits in this band
 max_wall_dist_mm = 100       # flush plate / soap dispenser are mounted on a wall
 min_height_mm = 300          # anything lower is floor clutter (drains)
 max_height_mm = 1500         # anything higher is not a user control (air freshener)
-rear_surface = "ledge"       # "ledge": surface the WC is fixed to; "wall": nearest full-height wall behind it
-lid_thickness_mm = 20        # lid is closed in every photo: seat top = lid top - this
+lid = "closed"               # "closed": seat top = lid top - lid_thickness_mm; "raised": seat top measured directly
+lid_thickness_mm = 20        # used only when lid = "closed"
 lid_thickness_sigma_mm = 8
 soap_control_frac = 0.25     # push pad centre, as a fraction of dispenser height from its bottom
 bar_min_len_mm = 300

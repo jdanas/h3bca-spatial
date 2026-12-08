@@ -99,8 +99,8 @@ def elevation(E, F, M, path):
             c.dots(sd(P, F["side"]), P[:, 2], col, 2 if k == "wc_hull_band" else 4)
     wc = M.get("_wc", {})
     labels = []
-    if "lid_top_mm" in wc:
-        labels.append((wc["lid_top_mm"], f"lid top {wc['lid_top_mm']:.0f}", GRAY, 1250, 8))
+    if wc.get("lid") == "closed":
+        labels.append((wc["top_mm"], f"lid top {wc['top_mm']:.0f}", GRAY, 1250, 8))
     for key, name, col, el in (("03_flush_control_height", "03 flush control", BLUE, "flush"),
                                ("04_soap_control_height", "04 soap control", MAGENTA, "soap")):
         v = M[key]["value_mm"]
@@ -108,9 +108,10 @@ def elevation(E, F, M, path):
             x = sd(E[el], F["side"]).max() + 30 if el in E else 1250
             labels.append((v, f"{name} {v:.0f} mm", col, x, 8))
     m5 = M["05_bar_above_seat"]
-    if m5["value_mm"] is not None and "lid_top_mm" in wc:
+    if m5["value_mm"] is not None and "top_mm" in wc:
         seat = M["_bar_axis_mm"] - m5["value_mm"]
-        labels.append((seat, f"seat top {seat:.0f} (lid - assumed thickness)", RED, 1250, -28))
+        how = "lid - assumed thickness" if wc["lid"] == "closed" else "measured, lid raised"
+        labels.append((seat, f"seat top {seat:.0f} ({how})", RED, 1250, -28))
         labels.append((M["_bar_axis_mm"], f"bar axis {M['_bar_axis_mm']:.0f}", ORANGE, 1250, 8))
         c.dim((1050, seat), (1050, M["_bar_axis_mm"]), f"05: {m5['value_mm']:.0f}", RED)
     for z, s, col, x, dz in labels:
@@ -175,9 +176,9 @@ def dimensions(E, F, M, rows):
     add = lambda cid, a, b: dims.append({"id": cid, "from": np.round(a, 1).tolist(), "to": np.round(b, 1).tolist(),
                                          **{k: by_id[cid][k] for k in ("title", "value", "u", "outcome", "near_threshold", "limit")}})
     v = lambda cid: by_id[cid]["value"] if cid in by_id else None
-    wc, lid = E.get("wc_hull_band"), M.get("_wc", {}).get("lid_top_mm")
-    if wc is not None and lid is not None and F.get("side"):
-        p = np.r_[wc[:, :2].mean(0), lid]
+    wc, top = E.get("wc_hull_band"), M.get("_wc", {}).get("top_mm")
+    if wc is not None and top is not None and F.get("side"):
+        p = np.r_[wc[:, :2].mean(0), top]
         if v("01") is not None:  # p moved onto the WC centreline, then back to the side wall
             p = p - (sd(p, F["side"]) - v("01")) * nrm(F["side"])
             add("01", foot(p, F["side"]), p)
@@ -265,9 +266,10 @@ def run(rules, ds, model_dir, seg_dir, geo_dir, out):
                      "evidence": [f"evidence/{e}" for e in which[ck["id"][:2]] if e and (e in drawn or e.startswith("photo_"))]})
     model_json(rec, seg_dir, E, F, M, rows, to_room, out / "model.json")
     meta = {"k_sigma": rules["k_sigma"], "frame": F,
-            "assumptions": ["seat top = closed-lid top - lid_thickness_mm (config)",
+            "assumptions": ["seat top = closed-lid top - lid_thickness_mm (config)" if ds["elements"]["lid"] == "closed"
+                            else "seat top measured directly: lid raised (config lid)",
                             "soap control = dispenser bottom + soap_control_frac x height (config)",
-                            "02 rear surface = face the WC is fixed to (config rear_surface); tiled-wall value in note"]}
+                            "02 rear surface = face the WC is fixed to; the full-height wall value is in the note when a ledge stands in front of it"]}
     (out / "results.json").write_text(json.dumps({"dataset": img_dir, "scale": {"mm_per_unit": s, "rel_uncertainty": T["rel_sigma"],
                                                           "warnings": scale_warnings},
                                                 "checks": rows, "meta": meta}, indent=1))

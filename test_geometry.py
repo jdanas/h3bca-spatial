@@ -68,6 +68,12 @@ m = measure(H_ledge, seed, flush, soap, horizontal_lines(bar, 300)[0], rear, rea
 assert abs(m["02_wc_front_to_rear_wall"]["value_mm"] - (760 - 194)) <= 6, m["02_wc_front_to_rear_wall"]
 assert "760 mm" in m["02_wc_front_to_rear_wall"]["note"] or "761 mm" in m["02_wc_front_to_rear_wall"]["note"]
 
+# deep pan: front 1000 mm from the rear wall puts the WC's centre (500) further from the rear wall than from the side
+# wall (470); the rear surface must still be the wall the WC is fixed to, not the side wall
+deep = {"pts": to(np.c_[U(300, 640, 40), U(20, 980, 40), np.full(40, 480.0)]), "centroid": to([470, 500, 420]).tolist()}
+rear_d, _, side_d = wall_roles(walls, deep)
+assert rear_d is w_rear and abs(signed_dist(to([470, 500, 0]), side_d) - 470) < 3, "deep pan swapped rear and side"
+
 # c) raised lid: the seat top (440) is measured from the densest height layer, not lid top - thickness.
 # The lid stands up at the back, 440-840 mm high; the hull is cut at the seat, so the raised lid does not enter the band.
 lid_up = to(np.c_[U(300, 640, 30), U(200, 220, 30), U(440, 840, 30)])

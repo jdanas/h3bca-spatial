@@ -103,7 +103,7 @@ photos ─► 3a YOLOE masks ─► 3b vote mask labels onto 3D points (≥ 2 vi
   - Floor: the lowest large plane near camera-up.
   - Walls: sequential RANSAC on vertical planes, kept only if within 5° of parallel or perpendicular to the main wall.
   - Mirrors: points behind a full-height wall are dropped as mirror reflections.
-  - Rear surface: the face the WC hangs on. Side wall: the perpendicular wall nearest the WC.
+  - Rear surface: the face the WC hangs on, i.e. the wall its points come closest to. Side wall: the perpendicular wall nearest the WC's centre.
 - **The WC has almost no sparse points** (white glossy ceramic), so its shape comes from a **visual hull**. A 5 mm voxel grid is carved by the WC outlines in 18 photos, keeping only outlines that contain ≥ 50% of the WC's sparse points, and then only voxels connected to those points.
 
 ### 4. 3D model: format, scale, method
@@ -169,7 +169,7 @@ No ground truth was available, so validation is layered.
 - **Thresholds in mm interact with scale.** A 3.4% scale change once produced a spurious wall 9.2° off-axis, which deleted the basin. The wall filter is now tighter (5°), but after any scale change, rerun the whole pipeline rather than rescaling old results.
 - **YOLOE labels are noisy:** it calls the hand dryer "soap" and the WC lid "bar". Multi-view voting and the 3D rules absorb this here, but a new room with unusual fittings may need different prompts in `config/dataset.toml`.
 - **Untested on other real datasets.** The mirrored room, the no-ledge room and the raised lid are covered by synthetic tests only.
-- **Wall roles come from distance to the WC's centre.** The rear surface is the nearest wall in front of the WC's sparse points, and the side wall the nearest wall perpendicular to it. A toilet centred between two walls can get the wrong side wall. A WC whose points centre further from its rear surface than from the side wall (a pan roughly 940 mm or deeper at a 470 mm centreline) can get the two swapped.
+- **The side wall is the perpendicular wall nearest the WC's centre,** so a toilet centred between two walls can get the wrong one. (The rear surface is the wall the WC's points come closest to, so a deep pan whose centre is nearer the side wall still keeps the right rear surface; synthetic test.)
 - **Repeatability is not yet measured.** Reruns on the same cached reconstruction moved values by under 1 mm, but no photo-subset resampling study was run.
 
 ### 10. Improvements, in order of value

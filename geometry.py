@@ -164,8 +164,10 @@ def nearest(cands, anchor):
 
 
 def wall_roles(walls, wc):
-    """Rear surface: the face the WC is fixed to, i.e. the nearest wall in front of which it sits (a ledge if there is
-    one). Rear wall: the nearest full-height wall parallel to it (the rear surface itself when there is no ledge).
+    """Rear surface: the face the WC is fixed to (a ledge if there is one): the wall in front of which the WC sits that
+    its points come closest to (p5). Not the wall nearest its centre: a deep pan's centre can be further from the rear
+    surface than from the side wall, while the WC still touches the rear surface and keeps clear of the side wall.
+    Rear wall: the nearest full-height wall parallel to it (the rear surface itself when there is no ledge).
     Side wall: the nearest wall perpendicular to the rear surface.
     Returns (rear, rear_wall, side); a role is None when no wall fits it (no WC -> all None)."""
     if wc is None:
@@ -174,7 +176,7 @@ def wall_roles(walls, wc):
     front = [w for w in walls if signed_dist(c, w) > 0]
     if not front:
         return None, None, None
-    rear = min(front, key=lambda w: signed_dist(c, w))
+    rear = min(front, key=lambda w: np.percentile(signed_dist(np.asarray(wc["pts"]), w), 5))
     full = [w for w in front if abs(w["normal"] @ rear["normal"]) > 0.98 and w["z_range"][1] - w["z_range"][0] > 1500]
     rear_wall = min(full, key=lambda w: signed_dist(c, w)) if full else rear
     sides = [w for w in front if abs(w["normal"] @ rear["normal"]) < 0.17]

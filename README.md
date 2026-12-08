@@ -156,7 +156,7 @@ No ground truth was available, so validation is layered.
 
 ### 8. Assumptions
 
-- **Rear surface for 02:** the face the WC is fixed to is taken as the finished rear wall. Here that is a boxed-in ledge, 194 mm in front of the tiled wall. When there is a ledge, the note in results.json gives the full-height wall value (686 mm here), which also fails.
+- **Rear surface for 02:** the face the WC is fixed to is taken as the finished rear wall. Here that is a boxed-in ledge, 177 mm in front of the tiled wall. When there is a ledge, the note in results.json gives the full-height wall value (686 mm here), which also fails.
 - **Seat height for 05:** the lid is closed in every photo (`lid = "closed"`). Seat top = lid top − 20 mm (`lid_thickness_mm`, σ 8 mm). A different lid changes 05 one-for-one. For photos with the lid raised, set `lid = "raised"`: the seat top is then the densest 10 mm height layer of the WC points (tested on synthetic data only).
 - **Soap control for 04:** the push-pad is placed at 25% of the dispenser height from its bottom (`soap_control_frac`).
 - **Flush control for 03:** the button is at the plate centre.

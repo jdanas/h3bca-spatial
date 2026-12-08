@@ -74,7 +74,7 @@ The checks have narrow windows (01 and 05 are 20 mm wide), so every value carrie
 | 02 | 5.8.6.1(b) | WC front edge ≥ 750 mm from the finished rear wall | p99.5 of the hull's distance from the rear surface |
 | 03 | 5.8.6.1(f)(ii) | Flush control 800–1100 mm above the floor | Centre of the flush-plate points' height range (p5–p95) |
 | 04 | 5.8.3.1(b)(ii) | Soap control 900–1200 mm above the floor | Dispenser bottom + 0.25 × its height (the push-pad) |
-| 05 | 5.8.2.1(b) | Horizontal grab bar centreline 280–300 mm above the seat Bar axis height (circle of the tube radius fitted to the bar points' cross-section) − (lid top − lid thickness) |
+| 05 | 5.8.2.1(b) | Horizontal grab bar centreline 280–300 mm above the seat | Bar axis height (circle of the tube radius fitted to the bar points' cross-section) − seat top (lid top − lid thickness, or measured directly when `lid = "raised"`) |
 
 Together they use every reference the frame provides: side wall, rear surface, floor and seat.
 
@@ -103,7 +103,7 @@ photos ─► 3a YOLOE masks ─► 3b vote mask labels onto 3D points (≥ 2 vi
   - Floor: the lowest large plane near camera-up.
   - Walls: sequential RANSAC on vertical planes, kept only if within 5° of parallel or perpendicular to the main wall.
   - Mirrors: points behind a full-height wall are dropped as mirror reflections.
-  - Rear surface: the face the WC hangs on. Side wall: the perpendicular wall nearest the WC.
+  - Rear surface: the face the WC hangs on, i.e. the wall its points come closest to. Side wall: the perpendicular wall nearest the WC's centre.
 - **The WC has almost no sparse points** (white glossy ceramic), so its shape comes from a **visual hull**. A 5 mm voxel grid is carved by the WC outlines in 18 photos, keeping only outlines that contain ≥ 50% of the WC's sparse points, and then only voxels connected to those points.
 
 ### 4. 3D model: format, scale, method
@@ -128,7 +128,7 @@ photos ─► 3a YOLOE masks ─► 3b vote mask labels onto 3D points (≥ 2 vi
 
 ### 6. Uncertainty and decision rule
 
-- `u = √(u_element² + (value × 1.5%)²)`. The second term is the scale error.
+- `u = √(u_element² + (value × s)²)`, where `s` is the scale's relative uncertainty from `out/scale.json` (±1.7% here).
 - `u_element` per check:
 
 | Check | u_element |
@@ -136,7 +136,7 @@ photos ─► 3a YOLOE masks ─► 3b vote mask labels onto 3D points (≥ 2 vi
 | 01, 02 | Voxel size (5 mm) |
 | 03 | Quarter of the plate's height range |
 | 04 | The push-pad offset itself |
-| 05 | Bar circle-fit rms ⊕ lid-thickness σ (8 mm) |
+| 05 | Bar circle-fit rms ⊕ lid-thickness σ (8 mm); 5 mm instead of the lid term when the seat is measured (`lid = "raised"`) |
 
 - **pass** if `[v − k·u, v + k·u]` lies inside the limits; **fail** if it lies wholly outside. Otherwise the point estimate decides and `near_threshold: true` is set. `k = 1` (`config/rules.toml`).
 - **unable_to_assess** with a reason when an element or plane is not found (no WC, no side wall, no rear surface, no bar). The other checks still run.
@@ -145,7 +145,7 @@ photos ─► 3a YOLOE masks ─► 3b vote mask labels onto 3D points (≥ 2 vi
 
 No ground truth was available, so validation is layered.
 
-- **Synthetic tests** (`test_geometry.py`): a room rotated 30° with known walls, a box WC, a cylinder bar and wall plates. All five checks are recovered within 6 mm. For 05 only the tube's upper half has points: a plain mid-height read 10 mm high, the circle fit is within 1 mm, also with noise and stray points. Missing WC or walls give `unable_to_assess` with a reason.
+- **Synthetic tests** (`test_geometry.py`): a room rotated 30° with known walls, a box WC, a cylinder bar and wall plates. All five checks are recovered within 6 mm, in the room and in its mirror image (WC and bar on the other hand). A boxed-in ledge becomes the rear surface, with the full-height wall value in the note. With `lid = "raised"` the seat top is found under a standing lid and 05 is recovered within 6 mm. For 05 only the tube's upper half has points: a plain mid-height read 10 mm high, the circle fit is within 1 mm, also with noise and stray points. Missing WC or walls give `unable_to_assess` with a reason.
 - **Synthetic scale test** (`test_scale.py`): floor fit with a decoy tabletop, oblique board, raised board (checks the 40 mm bias is removed), and grid-residual rejection.
 - **Decision-rule test** (`test_report.py`): pass, fail, near-threshold on both sides, one-sided limit, and unable_to_assess.
 - **On the real data:**
@@ -156,8 +156,8 @@ No ground truth was available, so validation is layered.
 
 ### 8. Assumptions
 
-- **Rear wall for 02:** the WC hangs on a boxed-in ledge, 177 mm in front of the tiled wall. The ledge face is taken as the finished rear wall (`rear_surface = "ledge"`). The note in results.json gives the tiled-wall value (686 mm), which also fails.
-- **Seat height for 05:** the lid is closed in every photo. Seat top = lid top − 20 mm (`lid_thickness_mm`, σ 8 mm). A different lid changes 05 one-for-one.
+- **Rear surface for 02:** the face the WC is fixed to is taken as the finished rear wall. Here that is a boxed-in ledge, 177 mm in front of the tiled wall. When there is a ledge, the note in results.json gives the full-height wall value (686 mm here), which also fails.
+- **Seat height for 05:** the lid is closed in every photo (`lid = "closed"`). Seat top = lid top − 20 mm (`lid_thickness_mm`, σ 8 mm). A different lid changes 05 one-for-one. For photos with the lid raised, set `lid = "raised"`: the seat top is then the densest 10 mm height layer of the WC points (tested on synthetic data only).
 - **Soap control for 04:** the push-pad is placed at 25% of the dispenser height from its bottom (`soap_control_frac`).
 - **Flush control for 03:** the button is at the plate centre.
 - **Chessboard:** 19.6 ± 0.3 mm squares, lying on the floor.
@@ -168,20 +168,21 @@ No ground truth was available, so validation is layered.
 - **The visual hull over-fills above the lid,** because every photo looks down on it. The lid top therefore comes from sparse points, and the hull is read only in a 120 mm band below.
 - **Thresholds in mm interact with scale.** A 3.4% scale change once produced a spurious wall 9.2° off-axis, which deleted the basin. The wall filter is now tighter (5°), but after any scale change, rerun the whole pipeline rather than rescaling old results.
 - **YOLOE labels are noisy:** it calls the hand dryer "soap" and the WC lid "bar". Multi-view voting and the 3D rules absorb this here, but a new room with unusual fittings may need different prompts in `config/dataset.toml`.
-- **Untested on other datasets.** Robustness to other room layouts, a toilet centred between two walls, or a raised lid is unproven.
+- **Untested on other real datasets.** The mirrored room, the no-ledge room and the raised lid are covered by synthetic tests only.
+- **The side wall is the perpendicular wall nearest the WC's centre,** so a toilet centred between two walls can get the wrong one. (The rear surface is the wall the WC's points come closest to, so a deep pan whose centre is nearer the side wall still keeps the right rear surface; synthetic test.)
 - **Repeatability is not yet measured.** Reruns on the same cached reconstruction moved values by under 1 mm, but no photo-subset resampling study was run.
 
 ### 10. Improvements, in order of value
 
-1. **Measure the chessboard with a calliper**, or get the full-resolution reference photo. That cuts the dominant error from ±1.5% to ~0.3% and would likely settle 01.
-2. **Capture guidance:** two or more board placements, one near the WC, from views ≥ 10° apart, plus one photo with the lid raised. This removes the lid-thickness assumption from 05.
+1. **Measure the chessboard with a calliper**, or get the full-resolution reference photo. That cuts the dominant error from ±1.7% to ~0.3% and would likely settle 01.
+2. **Capture guidance:** two or more board placements, one near the WC, from views ≥ 10° apart, plus a set with the lid raised, run with `lid = "raised"`. This removes the lid-thickness assumption from 05.
 3. **Repeatability study:** rerun on random 80% photo subsets and report the spread per check as an empirical `u`.
 4. **Export the room-frame model** (sparse cloud + WC hull in mm) as one PLY for checking against ground truth.
 5. **A detector fine-tuned on bathroom fittings,** if open-vocabulary prompts miss elements on new data.
 
 ### 11. Running on a new dataset
 
-Edit `config/dataset.toml`: the image folder, the chessboard's inner-corner count and square size (± σ), and if needed the text prompts and element rules. No coordinates are hard-coded. If an element is not found, its check reports `unable_to_assess` with the reason.
+Edit `config/dataset.toml`: the image folder, the chessboard's inner-corner count and square size (± σ), whether the lid is `closed` or `raised` in the photos (`[elements] lid`), and if needed the text prompts and element rules. No coordinates are hard-coded. If an element is not found, its check reports `unable_to_assess` with the reason.
 
 ### 12. Dependencies, models and AI disclosure
 

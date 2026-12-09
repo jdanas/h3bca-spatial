@@ -28,11 +28,15 @@ def camera_up(Rs):
     return up / np.linalg.norm(up)
 
 
-def fit_floor(X, up, max_tilt_deg=15, iters=3000, tol_frac=0.005, min_frac=0.03, seed=0):
-    """Lowest well-supported plane whose normal is within max_tilt_deg of up. Returns (point, unit normal toward up)."""
+def fit_floor(X, up, max_tilt_deg=15, iters=3000, tol_frac=0.005, min_frac=0.03, max_below=0.02, seed=0):
+    """Best-supported plane within max_tilt_deg of up that has almost nothing below it (<= max_below of all points:
+    drains, noise). A tabletop has the floor below it; a plane tilted through the floor has half the floor below it.
+    (Ranking by height instead let a 7 deg plane with 331 inliers beat the floor's 886 on one GLOMAP run, which
+    skewed the room frame's walls to 84 deg and lost the side wall.) Returns (point, unit normal toward up)."""
+    # ponytail: 2% below-floor budget; a glossy floor that reflects more points than that needs a larger max_below
     rng = np.random.default_rng(seed)
     tol = tol_frac * np.ptp(X @ up)
-    best = None  # (height, inlier mask)
+    best = None  # inlier mask
     for _ in range(iters):
         a, b, c = X[rng.choice(len(X), 3, replace=False)]
         n = np.cross(b - a, c - a)
@@ -41,17 +45,15 @@ def fit_floor(X, up, max_tilt_deg=15, iters=3000, tol_frac=0.005, min_frac=0.03,
         n = n / np.linalg.norm(n) * np.sign(n @ up)
         if n @ up < np.cos(np.radians(max_tilt_deg)):
             continue
-        inl = np.abs((X - a) @ n) < tol
-        if inl.sum() < min_frac * len(X):
+        dist = (X - a) @ n
+        inl = np.abs(dist) < tol
+        if inl.sum() < min_frac * len(X) or (dist < -tol).mean() > max_below:
             continue
-        h = a @ up
-        lower = best is None or h < best[0] - 5 * tol
-        same_better = best is not None and abs(h - best[0]) < 5 * tol and inl.sum() > best[1].sum()
-        if lower or same_better:
-            best = (h, inl)
+        if best is None or inl.sum() > best.sum():
+            best = inl
     if best is None:
         raise RuntimeError("no floor plane found")
-    P = X[best[1]]
+    P = X[best]
     c0 = P.mean(0)
     n = np.linalg.svd(P - c0)[2][-1]
     return c0, n * np.sign(n @ up)

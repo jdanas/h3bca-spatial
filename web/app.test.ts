@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { barDomain } from "./app";
+import { barDomain } from "./model";
 
 test("range bar agrees with the verdict", () => {
   // 05-like: 294 ± 12 against 280–300 → the ± line crosses the max edge (near a limit)

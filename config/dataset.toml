@@ -5,7 +5,7 @@ dir = "data/raw"
 
 [chessboard]
 inner_corners = [3, 7]   # cols, rows of inner corners: the 4x8-square half board
-square_mm = 19.6         # measured against the tape in the brief's reference photo (README §5, "Square size")
+square_mm = 19.6         # measured against the tape in the brief's reference photo (docs/technical-note.md §5, "Square size")
 square_mm_sigma = 0.3    # tape is lifted/cupped in that photo; 19.55 mm is a lower bound
 on = "floor"             # the board lies on the floor plane
 max_grid_residual = 0.05 # reject detections whose corners deviate > 5% of a square from a perfect grid

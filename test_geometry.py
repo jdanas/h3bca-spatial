@@ -1,7 +1,7 @@
 """Synthetic room with known dimensions: stage-4 geometry must recover them. Run: python test_geometry.py"""
 import numpy as np
 from geometry import (fit_walls, orient_walls, manhattan, signed_dist, horizontal_lines, connected_to, measure,
-                      bar_axis, wall_roles, pick_wc)
+                      bar_axis, wall_roles, pick_wc, ghosts)
 
 rng = np.random.default_rng(0)
 U = lambda lo, hi, n: rng.uniform(lo, hi, n)
@@ -72,6 +72,18 @@ assert "760 mm" in m["02_wc_front_to_rear_wall"]["note"] or "761 mm" in m["02_wc
 deep = {"pts": to(np.c_[U(300, 640, 40), U(20, 980, 40), np.full(40, 480.0)]), "centroid": to([470, 500, 420]).tolist()}
 rear_d, _, side_d = wall_roles(walls, deep)
 assert rear_d is w_rear and abs(signed_dist(to([470, 500, 0]), side_d) - 470) < 3, "deep pan swapped rear and side"
+
+# a short plane fitted through the grab bar (60 mm in front of the side wall, the wall's points behind it) is nearer
+# the WC than the side wall but must not become the side wall
+w_side = min(walls, key=lambda w: abs(signed_dist(to([0, 900, 0]), w)))
+bar_plane = {**w_side, "d": w_side["d"] + 60, "n_pts": 90, "n_behind": 700, "z_range": (740.0, 880.0)}
+assert wall_roles([bar_plane] + walls, seed)[2] is w_side, "grab bar plane taken as the side wall"
+# a ledge front whose stray inliers span 1650 mm in height still has the rear wall behind it: a plate mounted on the
+# rear wall is not a ghost of it
+w_rear = min(walls, key=lambda w: abs(signed_dist(to([850, 0, 0]), w)))
+ledge_tall = {**w_rear, "d": w_rear["d"] + 194, "n_pts": 200, "n_behind": 1300, "z_range": (160.0, 1810.0)}
+on_rear = to(np.c_[U(400, 600, 50), np.full(50, 5.0), U(900, 1100, 50)])
+assert not ghosts(on_rear, walls + [ledge_tall]).any(), "plate on the rear wall dropped as a ghost of the ledge front"
 
 # c) raised lid: the seat top (440) is measured from the densest height layer, not the top of the WC points.
 # The lid stands up at the back, 440-840 mm high; the hull is cut at the seat, so the raised lid does not enter the band.

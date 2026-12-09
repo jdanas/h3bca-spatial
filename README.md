@@ -105,8 +105,8 @@ photos ─► 3a YOLOE masks ─► 3b vote mask labels onto 3D points (≥ 2 vi
 - **Room frame:**
   - Floor: the best-supported plane within 15° of camera-up with almost no points below it (≤ 2%: drains, noise). A tabletop has the floor below it, and a plane tilted through the floor has half the floor below it. (Ranking by height instead once picked a plane 7° off the floor, which skewed the walls to 84° and lost the side wall and the bar.)
   - Walls: sequential RANSAC on vertical planes, kept only if within 5° of parallel or perpendicular to the main wall.
-  - Mirrors: points behind a full-height wall are dropped as mirror reflections.
-  - Rear surface: the face the WC hangs on, i.e. the wall its points come closest to. Side wall: the perpendicular wall nearest the WC's centre.
+  - Mirrors: points behind a full-height wall are dropped as mirror reflections. Only a wall that bounds the room counts: more points on it than behind it. Stray inliers once stretched a ledge front's height span past 1.5 m, and the flush plate and soap dispenser on the wall behind it were dropped as "reflections" (found by the subset study, §7).
+  - Rear surface: the face the WC hangs on, i.e. the wall its points come closest to. Side wall: the perpendicular wall nearest the WC's centre that bounds the room. With fewer photos RANSAC also fits a short plane through the grab bar, 75–90 mm in front of the wall; it has the wall's points behind it, so it is skipped.
 - **The WC has almost no sparse points** (white glossy ceramic), so its shape comes from a **visual hull**. A 5 mm voxel grid is carved by the WC outlines in 18 photos, keeping only outlines that contain ≥ 50% of the WC's sparse points, and then only voxels connected to those points.
 
 ### 4. 3D model: format, scale, method
@@ -149,11 +149,22 @@ photos ─► 3a YOLOE masks ─► 3b vote mask labels onto 3D points (≥ 2 vi
 
 No ground truth was available, so validation is layered.
 
-- **Synthetic tests** (`test_geometry.py`): a room rotated 30° with known walls, a box WC, a cylinder bar and wall plates. All five checks are recovered within 6 mm, in the room and in its mirror image (WC and bar on the other hand). A boxed-in ledge becomes the rear surface, with the full-height wall value in the note. With `lid = "raised"` the seat top is found under a standing lid and 05 is recovered within 6 mm. For 05 only the tube's upper half has points: a plain mid-height read 10 mm high, the circle fit is within 1 mm, also with noise and stray points. Missing WC or walls give `unable_to_assess` with a reason.
+- **Synthetic tests** (`test_geometry.py`): a room rotated 30° with known walls, a box WC, a cylinder bar and wall plates. All five checks are recovered within 6 mm, in the room and in its mirror image (WC and bar on the other hand). A plane through the grab bar is not taken for the side wall, and a plate on the rear wall is not dropped as a ghost of a tall ledge front. A boxed-in ledge becomes the rear surface, with the full-height wall value in the note. With `lid = "raised"` the seat top is found under a standing lid and 05 is recovered within 6 mm. For 05 only the tube's upper half has points: a plain mid-height read 10 mm high, the circle fit is within 1 mm, also with noise and stray points. Missing WC or walls give `unable_to_assess` with a reason.
 - **Synthetic scale test** (`test_scale.py`): floor fit with a decoy tabletop and with stray points below the floor (over 5 RANSAC seeds), oblique board, raised board (checks the 40 mm bias is removed), and grid-residual rejection.
 - **Decision-rule test** (`test_report.py`): pass, fail, near-threshold on both sides, one-sided limit, and unable_to_assess.
 - **On the real data:**
   - Repeatability: three from-scratch runs agree within 6 mm on every check, with the same outcomes (table at the top).
+  - Photo subsets (`python study.py 5 0.8`): five from-scratch runs, each on a random 93 of the 116 photos (seeds 0–4). Before the two fixes in §3 (side wall, mirror filter), check 01 read ~385 mm in 4 of 5 subsets (side wall taken from a plane through the grab bar), and one subset lost the flush plate and soap dispenser (03 read 554 mm, 04 was unable to assess). After them:
+
+    | Check | Subsets 0–4 (mm) | Spread | Full set | Outcomes |
+    |---|---|---|---|---|
+    | 01 | 460 / 451 / 462 / 460 / 462 | 11 | 463–464 | pass or fail, always **needs human review** |
+    | 02 | 505 / 544 / 567 / 516 / 508 | 62 | 508–514 | fail |
+    | 03 | 1043 / 1077 / 1072 / 990 / 1046 | 87 | 1044–1046 | pass (2 of 5 need review) |
+    | 04 | 1056 / 1005 / 997 / 999 / 1002 | 59 | 998–1002 | pass |
+    | 05 | 268 / 267 / 266 / 269 / 248 | 21 | 265–268 | fail |
+
+    "Full set" includes a fresh full run with both fixes (464 / 508 / 1044 / 999 / 265 mm): the fixes change nothing there. Every subset reaches the same verdicts as the full set; 01 sits on the 460 mm limit either way. With a fifth of the photos gone, 02 and 04 spread more than their `u` (§9).
   - Scale is cross-checked by two independent methods (§5).
   - Camera heights (median 1.37 m) and ceiling height (~2.5 m) are plausible.
   - Every picked element was checked by projecting its 3D points back into a photo (`out/evidence/photo_*.jpg`). The WC hull outline was checked against photos 47, 61, 103 and 108.
@@ -177,15 +188,15 @@ The assessor clarified four points; each is applied as stated and listed on the 
 - **Thresholds in mm interact with scale.** A 3.4% scale change once produced a spurious wall 9.2° off-axis, which deleted the basin. The wall filter is now tighter (5°), but after any scale change, rerun the whole pipeline rather than rescaling old results.
 - **YOLOE labels are noisy:** it calls the hand dryer "soap" and the WC lid "bar". Multi-view voting and the 3D rules absorb this here, but a new room with unusual fittings may need different prompts in `config/dataset.toml`.
 - **Untested on other real datasets.** The mirrored room, the no-ledge room and the raised lid are covered by synthetic tests only.
-- **The side wall is the perpendicular wall nearest the WC's centre,** so a toilet centred between two walls can get the wrong one. (The rear surface is the wall the WC's points come closest to, so a deep pan whose centre is nearer the side wall still keeps the right rear surface; synthetic test.)
-- **Repeatability is measured on full reruns only.** Three from-scratch runs agree within 6 mm; no photo-subset resampling study was run.
+- **The side wall is the nearest perpendicular wall that bounds the room,** so a toilet centred between two walls can get the wrong one. (The rear surface is the wall the WC's points come closest to, so a deep pan whose centre is nearer the side wall still keeps the right rear surface; synthetic test.)
+- **`u` does not cover photo coverage.** On 80% subsets 02 spreads 62 mm against ±10 mm, and single subsets put 04 54 mm high and 05 20 mm low (§7). The verdicts hold here because these checks are far from their limits; a sparser capture of a borderline room could flip one without a review flag.
 - **Choosing among GLOMAP runs assumes a rectangular room** (as the wall filter already does). In a room with no square corner every run scores 0 and the first is kept, with a warning.
 
 ### 10. Improvements, in order of value
 
 1. **Measure the chessboard with a calliper**, or get the full-resolution reference photo. That cuts the dominant error from ±1.7% to ~0.3% and would likely settle 01.
 2. **Capture guidance:** two or more board placements, one near the WC, from views ≥ 10° apart, and a close-up of the flush plate so the button itself (not the plate centre) can be located.
-3. **Subset repeatability study:** rerun on random 80% photo subsets and report the spread per check as an empirical `u`.
+3. **Add the subset spread to `u`:** run `study.py` on each new dataset and combine each check's subset standard deviation with its `u`, so the review flag also covers thin photo coverage.
 4. **Export the room-frame model** (sparse cloud + WC hull in mm) as one PLY for checking against ground truth.
 5. **A detector fine-tuned on bathroom fittings,** if open-vocabulary prompts miss elements on new data.
 

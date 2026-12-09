@@ -111,7 +111,7 @@ export function Picker() {
             {runs.map(r => (
               <li key={r.id}>
                 {r.id} · {r.photos} photos · <span className={`state ${r.state}`}>{r.state}</span>
-                {r.state === "done" && <> · <a href={`?run=${r.id}#`}>View results</a></>}
+                {r.state === "done" && <> · <a href={`?run=${r.id}#results`}>View results</a></>}
                 {" · "}<a href={`/out/runs/${r.id}/log.txt`} target="_blank" rel="noreferrer">Log</a>
               </li>
             ))}

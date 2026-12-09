@@ -7,11 +7,10 @@ rng = np.random.default_rng(0)
 U = lambda lo, hi, n: rng.uniform(lo, hi, n)
 th = np.radians(30)
 Rz = np.array([[np.cos(th), -np.sin(th), 0], [np.sin(th), np.cos(th), 0], [0, 0, 1]])
-cfg = {"lid": "closed", "lid_thickness_mm": 20, "lid_thickness_sigma_mm": 5, "soap_control_frac": 0.25,
-       "bar_radius_mm": 16, "hull_band_mm": 120, "wc_top_mm": [350, 550]}
+cfg = {"lid": "closed", "bar_radius_mm": 16, "hull_band_mm": 120, "wc_top_mm": [350, 550]}
 expect = {"01_wc_centreline_to_side_wall": 470, "02_wc_front_to_rear_wall": 760, "03_flush_control_height": 1000,
-          "04_soap_control_height": 1005,  # p5 + 0.25 x (p95 - p5) of heights uniform on 950-1150
-          "05_bar_above_seat": 750 - 460}
+          "04_soap_control_height": 960,  # lowest point: p5 of heights uniform on 950-1150
+          "05_bar_above_seat": 750 - 480}  # from the top of the closed lid (480), no lid thickness subtracted
 
 
 def check(m, expect):
@@ -74,7 +73,7 @@ deep = {"pts": to(np.c_[U(300, 640, 40), U(20, 980, 40), np.full(40, 480.0)]), "
 rear_d, _, side_d = wall_roles(walls, deep)
 assert rear_d is w_rear and abs(signed_dist(to([470, 500, 0]), side_d) - 470) < 3, "deep pan swapped rear and side"
 
-# c) raised lid: the seat top (440) is measured from the densest height layer, not lid top - thickness.
+# c) raised lid: the seat top (440) is measured from the densest height layer, not the top of the WC points.
 # The lid stands up at the back, 440-840 mm high; the hull is cut at the seat, so the raised lid does not enter the band.
 lid_up = to(np.c_[U(300, 640, 30), U(200, 220, 30), U(440, 840, 30)])
 seat_pts = to(np.c_[U(300, 640, 40), U(20, 740, 40), 440 + rng.normal(0, 1, 40)])

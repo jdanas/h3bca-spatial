@@ -24,7 +24,7 @@ export const dimColor = (d: V) =>
   d.outcome === "unable_to_assess" ? COLORS.na : d.near_threshold ? COLORS.near : d.outcome === "pass" ? COLORS.pass : COLORS.fail;
 export const verdict = (d: V): [glyph: string, words: string] =>
   d.outcome === "unable_to_assess" ? ["?", "Unable to assess"]
-    : d.near_threshold ? ["!", d.outcome === "pass" ? "Passes, but close to the limit" : "Fails, but close to the limit"]
+    : d.near_threshold ? ["!", d.outcome === "pass" ? "Passes, but needs human review (close to the limit)" : "Fails, but needs human review (close to the limit)"]
       : d.outcome === "pass" ? ["✓", "Passes"] : ["✗", "Fails"];
 /** The Code's own way of writing a limit: "460 - 480", "750 min". */
 export const codeLimit = ({ min, max }: Limit, unit = "") =>
@@ -354,7 +354,7 @@ export function ModelView({ base }: { base: string }) {
       </div>
       {photo && (
         <figure className="camphoto">
-          <img src={`/api/thumb/${encodeURIComponent(photo)}`} alt={`Photo ${photo}`} />
+          <img src={base === "/out/" ? `/api/thumb/${encodeURIComponent(photo)}` : `${base}images/${encodeURIComponent(photo)}`} alt={`Photo ${photo}`} />
           <figcaption>{photo} <button onClick={() => setPhoto(undefined)}>Close</button></figcaption>
         </figure>
       )}

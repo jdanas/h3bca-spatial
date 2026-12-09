@@ -2,7 +2,8 @@
 # The only place compliance limits live. Measurement code never reads these.
 
 k_sigma = 1.0   # decision interval = value ± k_sigma * u. Fully inside -> pass, fully outside -> fail,
-                # straddling a limit -> the point estimate decides and near_threshold = true
+                # straddling a limit -> the point estimate decides and near_threshold = true,
+                # shown as "needs human review" (assessor: at or close to a limit, given the measurement error)
 
 [[check]]
 id = "01_wc_centreline_to_side_wall"
@@ -32,7 +33,7 @@ max_mm = 1100
 
 [[check]]
 id = "04_soap_control_height"
-description = "The soap dispenser's push-pad must be 900–1200 mm above the floor."
+description = "The soap dispenser's lowest point must be 900–1200 mm above the floor."
 clause = "5.8.3.1(b)(ii)"
 title = "Soap dispenser operable control height above finished floor"
 elements = ["soap dispenser", "floor"]
@@ -41,7 +42,7 @@ max_mm = 1200
 
 [[check]]
 id = "05_bar_above_seat"
-description = "The horizontal grab bar's centreline must sit 280–300 mm above the top of the toilet seat."
+description = "The horizontal grab bar's centreline must sit 280–300 mm above the top of the closed toilet lid."
 clause = "5.8.2.1(b)"
 title = "Horizontal grab bar centreline above WC seat"
 elements = ["horizontal grab bar", "WC seat"]

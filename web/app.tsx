@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Picker } from "./picker";
 import { ModelView, RangeBar } from "./model";
+import { Upload } from "./upload";
 
 // The results.json contract. The pipeline writes it; this page only reads it.
 type Check = {
@@ -45,7 +46,7 @@ function Evidence({ path, id }: { path: string; id: string }) {
   );
 }
 
-// ?run=<id> shows a subset run from the photo picker; otherwise the main run in out/
+// ?run=<id> shows an uploaded or subset run (out/runs/<id>/); otherwise the main run in out/
 const run = typeof location !== "undefined" ? new URLSearchParams(location.search).get("run") : null;
 const base = run ? `/out/runs/${encodeURIComponent(run)}/` : "/out/";
 
@@ -67,7 +68,7 @@ function App() {
     ["fail", count("fail"), "Fail"],
     ["pass", count("pass"), "Pass"],
     ["unable_to_assess", count("unable_to_assess"), "Unable to assess"],
-    ["near", near, "Near a limit"],
+    ["near", near, "Needs human review"],
   ];
   return (
     <main>
@@ -83,7 +84,7 @@ function App() {
       <p className="meta">
         {data.dataset && <>Dataset: {data.dataset}. </>}
         {data.scale && <>Scale {data.scale.mm_per_unit.toFixed(1)} mm/unit ± {(data.scale.rel_uncertainty * 100).toFixed(1)}%. </>}
-        Bars: green = permitted range, line = measured value ± {k}σ uncertainty. "Near a limit" = that line crosses a limit.
+        Bars: green = permitted range, line = measured value ± {k}σ uncertainty. "Needs human review" = that line reaches a limit, so the outcome rests on the point estimate.
       </p>
       {data.scale?.warnings?.map(w => <p key={w} className="near">Scale: {w}</p>)}
       <div className="scroll">
@@ -107,7 +108,7 @@ function App() {
                 <td className="num">{num(c.margin)}</td>
                 <td>
                   <span className={`badge ${c.outcome}`}>{label[c.outcome]}</span>
-                  {c.near_threshold && <span className="near">Near a limit</span>}
+                  {c.near_threshold && <span className="near">Uncertain: needs human review</span>}
                 </td>
               </tr>
               <tr className="detail">
@@ -124,7 +125,7 @@ function App() {
       </div>
       {!!data.meta?.assumptions?.length && (
         <section>
-          <h2>Assumptions</h2>
+          <h2>Assumptions and assessor's clarifications</h2>
           <ul>{data.meta.assumptions.map(a => <li key={a}>{a}</li>)}</ul>
         </section>
       )}
@@ -132,7 +133,7 @@ function App() {
   );
 }
 
-const PAGES = [["", "Results"], ["#model", "3D model"], ["#pick", "Photos & runs"]] as const;
+const PAGES = [["", "New check"], ["#results", "Results"], ["#model", "3D model"], ["#pick", "Photos & runs"]] as const;
 
 function Nav({ hash }: { hash: string }) {
   return (
@@ -144,7 +145,7 @@ function Nav({ hash }: { hash: string }) {
             <a key={h} href={h || "#"} aria-current={hash === h ? "page" : undefined}>{text}</a>
           ))}
         </div>
-        {run && <span className="runpill">Subset run {run} <a href="/">Main run</a></span>}
+        {run && <span className="runpill">Run {run} <a href="/#results">Main run</a></span>}
       </nav>
     </header>
   );
@@ -166,7 +167,7 @@ function Root() {
           <h1>3D model</h1>
           <ModelView base={base} />
         </main>
-      ) : <App />}
+      ) : page === "#results" ? <App /> : <Upload />}
     </>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Picker } from "./picker";
-import { ModelView } from "./model";
+import { ModelView, RangeBar } from "./model";
 
 // The results.json contract. The pipeline writes it; this page only reads it.
 type Check = {
@@ -33,31 +33,6 @@ const label = { pass: "Pass", fail: "Fail", unable_to_assess: "Unable to assess"
 const limitText = ({ min, max }: Check["limit"]) =>
   min != null && max != null ? `${min}–${max}` : min != null ? `≥ ${min}` : max != null ? `≤ ${max}` : "—";
 const num = (v: number | null, unit = "") => (v == null ? "—" : `${v.toFixed(1)}${unit}`);
-
-/** Axis for a range bar: covers the permitted range and value ± k·u, padded 25%.
- *  `pct` maps a value to 0–100 %; a missing min/max runs to the axis edge. */
-export function barDomain(c: Pick<Check, "value" | "u" | "limit">, k: number) {
-  const v = c.value ?? 0, h = k * (c.u ?? 0);
-  const marks = [v - h, v + h, ...[c.limit.min, c.limit.max].filter((x): x is number => x != null)];
-  const lo0 = Math.min(...marks), hi0 = Math.max(...marks);
-  const pad = Math.max((hi0 - lo0) * 0.25, 10);
-  const lo = lo0 - pad, hi = hi0 + pad;
-  const pct = (x: number) => ((x - lo) / (hi - lo)) * 100;
-  return { pct, ok: [pct(c.limit.min ?? lo), pct(c.limit.max ?? hi)], err: [pct(v - h), pct(v + h)], dot: pct(v) };
-}
-
-function RangeBar({ c, k }: { c: Check; k: number }) {
-  if (c.value == null) return null;
-  const { ok, err, dot } = barDomain(c, k);
-  const desc = `Measured ${c.value.toFixed(0)} ± ${(k * (c.u ?? 0)).toFixed(0)} ${c.unit}; permitted ${limitText(c.limit)} ${c.unit}`;
-  return (
-    <div className="bar" role="img" aria-label={desc} title={desc}>
-      <span className="ok" style={{ left: `${ok[0]}%`, width: `${ok[1] - ok[0]}%` }} />
-      <span className={`err ${c.outcome}`} style={{ left: `${err[0]}%`, width: `${err[1] - err[0]}%` }} />
-      <span className={`dot ${c.outcome}`} style={{ left: `${dot}%` }} />
-    </div>
-  );
-}
 
 /** One evidence picture; if the file is missing, a labelled tile instead of a broken-image icon. */
 function Evidence({ path, id }: { path: string; id: string }) {
@@ -126,7 +101,7 @@ function App() {
                 </td>
                 <td className="num">
                   {num(c.value)}{c.u != null && ` ± ${c.u.toFixed(1)}`} {c.unit}
-                  <RangeBar c={c} k={k} />
+                  <RangeBar c={c} k={k} unit={c.unit} />
                 </td>
                 <td className="num">{limitText(c.limit)} {c.unit}</td>
                 <td className="num">{num(c.margin)}</td>

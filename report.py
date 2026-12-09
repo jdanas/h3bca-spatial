@@ -174,7 +174,8 @@ def dimensions(E, F, M, rows):
     foot = lambda p, w: p - sd(p, w) * np.r_[w["normal"], 0]  # nearest point on a vertical wall plane
     nrm = lambda w: np.r_[w["normal"], 0]
     add = lambda cid, a, b: dims.append({"id": cid, "from": np.round(a, 1).tolist(), "to": np.round(b, 1).tolist(),
-                                         **{k: by_id[cid][k] for k in ("title", "value", "u", "outcome", "near_threshold", "limit")}})
+                                         **{k: by_id[cid].get(k) for k in ("title", "description", "clause", "elements", "value", "u",
+                                                                          "outcome", "near_threshold", "margin", "limit")}})
     v = lambda cid: by_id[cid]["value"] if cid in by_id else None
     wc, top = E.get("wc_hull_band"), M.get("_wc", {}).get("top_mm")
     if wc is not None and top is not None and F.get("side"):

@@ -2,19 +2,19 @@
 
 Measures five BCA 2025 Chapter 5 checks from ordinary photos of an accessible toilet, using a chessboard on the floor for scale, and reports pass / fail / unable to assess for each with an uncertainty. Runs on a laptop CPU; the detector uses a GPU when there is one (CUDA, or Apple MPS) and falls back to CPU. No CUDA needed, no cloud service, no API keys.
 
-**Result on the supplied dataset (116 photos), three independent from-scratch runs:**
+**Result on the supplied dataset (116 photos), three independent from-scratch runs from a fresh clone (code at v0.2.2, nothing cached, detector weights downloaded on first run):**
 
 | Check | Clause | Measured (runs 1 / 2 / 3) | Limit | Outcome (all 3 runs) |
 |---|---|---|---|---|
-| 01 WC centreline to side wall | 5.8.6.1(a) | 464 / 463 / 463 ± 10 mm | 460–480 | pass, **needs human review** |
-| 02 WC front edge to rear surface (ledge) | 5.8.6.1(b) | 508 / 511 / 514 ± 10 mm | ≥ 750 | **fail** |
-| 03 Flush button centre height | 5.8.6.1(f)(ii) | 1044 / 1046 / 1046 ± 52 mm | 800–1100 | pass (upper edge 1098, 2 mm inside the limit) |
-| 04 Soap dispenser lowest point height | 5.8.3.1(b)(ii) | 1000 / 998 / 1002 ± 18 mm | 900–1200 | pass |
-| 05 Horizontal grab bar above closed-lid top | 5.8.2.1(b) | 266 / 266 / 268 ± 8 mm | 280–300 | **fail** |
+| 01 WC centreline to side wall | 5.8.6.1(a) | 464 / 464 / 464 ± 10 mm | 460–480 | pass, **needs human review** |
+| 02 WC front edge to rear surface (ledge) | 5.8.6.1(b) | 508 / 524 / 507 ± 10 mm | ≥ 750 | **fail** |
+| 03 Flush button centre height | 5.8.6.1(f)(ii) | 1045 / 1048 / 1045 ± 52 mm | 800–1100 | pass (upper edge 1099.9 in run 2, just inside the limit) |
+| 04 Soap dispenser lowest point height | 5.8.3.1(b)(ii) | 1002 / 1004 / 999 ± 18 mm | 900–1200 | pass |
+| 05 Horizontal grab bar above closed-lid top | 5.8.2.1(b) | 268 / 268 / 267 ± 8 mm | 280–300 | **fail** |
 
-Each run redid reconstruction, scale, labelling, geometry and rules (COLMAP matching and GLOMAP are randomised, so every run builds a slightly different model: 114–115 photos, 5,379–5,694 points, scale 178.9–180.3 mm/unit). The largest spread is 6 mm (02), inside each check's `u`. 03 sits on the review boundary: an earlier run read 1049 ± 52, which reaches 1100 and was flagged for review. These are the current results, with the assessor's clarifications applied (§8). Before them, 04 was 1049 ± 55 (push-pad at 25% of the dispenser height) and 05 was 287 ± 10, a pass (seat top = lid top − an assumed 20 mm lid thickness). v0.1.0 had 05 at 294 ± 12 (tube mid-height, since replaced by a circle fit that removes an upward bias of up to ~r/2) and the scale at 180.3 ± 1.5% (board height from 1–2 sparse points, since replaced by a configured board height; see §5).
+Each run redid reconstruction, scale, labelling, geometry and rules (COLMAP matching and GLOMAP are randomised, so every run builds a slightly different model: 114–115 photos, 5,621–5,659 points; the model's own units differ per run, 173.8–183.6 mm/unit, and the chessboard fixes each). The largest spread is 17 mm (02, run 2), above its ±10 mm; the others agree within 5 mm. 03 sits on the review boundary: an earlier run read 1049 ± 52, which reaches 1100 and was flagged for review. These are the current results, with the assessor's clarifications applied (§8). Before them, 04 was 1049 ± 55 (push-pad at 25% of the dispenser height) and 05 was 287 ± 10, a pass (seat top = lid top − an assumed 20 mm lid thickness). v0.1.0 had 05 at 294 ± 12 (tube mid-height, since replaced by a circle fit that removes an upward bias of up to ~r/2) and the scale at 180.3 ± 1.5% (board height from 1–2 sparse points, since replaced by a configured board height; see §5).
 
-Prebuilt 3D model, results and evidence for this dataset: `h3bca-outputs.zip` in the [v0.2.1 release](https://github.com/jdanas/h3bca-spatial/releases/tag/v0.2.1) (`out/` is not in git; it holds a fresh run with the code at that tag: 464 / 508 / 1044 / 999 / 265 mm). **Demo video:** `h3bca-demo.mp4` in the same release, a 3-minute run-through from uploading the photos to the results and the 3D model.
+Prebuilt 3D model, results and evidence for this dataset: `h3bca-outputs.zip` in the [v0.2.2 release](https://github.com/jdanas/h3bca-spatial/releases/tag/v0.2.2) (`out/` is not in git; it holds run 1 of the table). **Demo video:** `h3bca-demo.mp4` in the same release, a 3-minute run-through from uploading the photos to the results and the 3D model.
 
 "Needs human review" (`near_threshold` in results.json) means the value ± u reaches a limit, so the pass or fail rests on the point estimate alone. Read 01 and 03 as unresolved at this accuracy, not as clear passes.
 
@@ -111,10 +111,10 @@ photos ─► 3a YOLOE masks ─► 3b vote mask labels onto 3D points (≥ 2 vi
 
 ### 4. 3D model: format, scale, method
 
-- **Prebuilt copy:** `h3bca-outputs.zip` in the [v0.2.1 release](https://github.com/jdanas/h3bca-spatial/releases/tag/v0.2.1) contains the model (`model/`, with `tries.json`) and the results and evidence (`results/`, with `model.json` for the 3D view), as written by `python run.py` with the code at tag v0.2.1.
-- **Model:** `out/colmap/sparse/0/` in COLMAP binary format (cameras, images, points3D). It has 114–115 of 116 photos registered, ~5,400–5,700 sparse points, 1.2–1.5 px mean reprojection error and one shared OPENCV camera (ranges over three from-scratch runs).
+- **Prebuilt copy:** `h3bca-outputs.zip` in the [v0.2.2 release](https://github.com/jdanas/h3bca-spatial/releases/tag/v0.2.2) contains the model (`model/`, with `tries.json`) and the results and evidence (`results/`, with `model.json` for the 3D view), as written by `python run.py` with the code at tag v0.2.2 (run 1 of the table).
+- **Model:** `out/colmap/sparse/0/` in COLMAP binary format (cameras, images, points3D). It has 114–115 of 116 photos registered, ~5,400–5,700 sparse points, 1.2–1.6 px mean reprojection error and one shared OPENCV camera (ranges over three from-scratch runs).
   - Method: SIFT features (1600 px, 4096 per image), exhaustive matching, then GLOMAP global mapping via pycolmap.
-  - GLOMAP is run with 3 seeds (~4 s each), and the model whose walls are most nearly perpendicular is kept (`out/colmap/tries.json`). About 1 run in 10 converges to a broken model with normal photo and point counts and normal reprojection error, which those numbers alone don't reveal; one of the three verification runs had one (squareness 0.0, rejected).
+  - GLOMAP is run with at least 3 seeds (~3 s each), and the model whose walls are most nearly perpendicular is kept (`out/colmap/tries.json`). A broken model has normal photo and point counts and normal reprojection error, which those numbers alone don't reveal, but no square room corner: sound models score 0.41–0.51 "squareness", broken ones at most 0.18. If none of the first 3 reaches 0.3, more seeds are tried, up to 30. How often a seed fails depends on the feature matches: about 1 in 10 on most runs, but 9 in 11 on one fresh run from a clean clone, where all 3 seeds of v0.2.1 failed and the scale came out 3× too large (0 of 5 checks right). The 30-seed limit keeps the odds of no sound model below 0.2% even at that rate; when it happens, a warning names `tries.json`.
   - Incremental mapping split this dataset into two models (99 + 23 photos), which is why GLOMAP was chosen. On the 99 shared photos the two agree to 0.04% of the scene span.
 - **Units:** model units. `out/scale.json` gives **178.9–180.3 mm per unit (three runs) ± 1.7%**, plus the floor plane and up vector.
 - **Room frame:** `out/geometry/measurements.json` (`_transform`) maps model coordinates into millimetres (x, y on the floor, z = height).
@@ -153,7 +153,7 @@ No ground truth was available, so validation is layered.
 - **Synthetic scale test** (`test_scale.py`): floor fit with a decoy tabletop and with stray points below the floor (over 5 RANSAC seeds), oblique board, raised board (checks the 40 mm bias is removed), and grid-residual rejection.
 - **Decision-rule test** (`test_report.py`): pass, fail, near-threshold on both sides, one-sided limit, and unable_to_assess.
 - **On the real data:**
-  - Repeatability: three from-scratch runs agree within 6 mm on every check, with the same outcomes (table at the top).
+  - Repeatability: three from-scratch runs from a fresh clone reach the same outcomes; 02 spreads 17 mm, the others within 5 mm (table at the top). Six earlier from-scratch runs (v0.2.0 code) agreed within 8 mm. A fresh clone of v0.2.1 failed outright (all 3 GLOMAP seeds broken, §4), which led to the adaptive seed count.
   - Photo subsets (`python study.py 5 0.8`): five from-scratch runs, each on a random 93 of the 116 photos (seeds 0–4). Before the two fixes in §3 (side wall, mirror filter), check 01 read ~385 mm in 4 of 5 subsets (side wall taken from a plane through the grab bar), and one subset lost the flush plate and soap dispenser (03 read 554 mm, 04 was unable to assess). After them:
 
     | Check | Subsets 0–4 (mm) | Spread | Full set | Outcomes |

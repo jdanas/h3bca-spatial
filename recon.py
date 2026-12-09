@@ -7,7 +7,10 @@ import pycolmap
 from scale import camera_up, fit_floor, pose
 from geometry import fit_walls
 
-TRIES = 3  # GLOMAP seeds; ~10% of runs on the supplied photos converge to a broken model, so 3 makes that ~0.1%
+# GLOMAP seeds: run at least MIN_TRIES, then stop at the first square room (squareness >= SQUARE), up to MAX_TRIES.
+# How many seeds fail depends on the feature matches: ~1 in 10 on most runs of the supplied photos, but 9 in 11 on one
+# fresh run (only seeds 6 and 8 were sound), so a fixed 3 was not enough. Sound models scored 0.41-0.51, broken <= 0.18.
+MIN_TRIES, MAX_TRIES, SQUARE = 3, 30, 0.3
 
 
 def squareness(rec: pycolmap.Reconstruction, cam_height_mm: float = 1400) -> float:
@@ -49,7 +52,7 @@ def reconstruct(images: Path, out: Path, max_px: int = 1600, threads: int = 4) -
     # GLOMAP: 115/116 images vs 99/116 incremental (split into 2 models), ~5 s a run. Some seeds converge to a broken
     # model with normal image/point counts and reprojection error, so run a few and keep the most rectangular room.
     tries = []
-    for seed in range(TRIES):
+    for seed in range(MAX_TRIES):
         t = time.time()
         pycolmap.set_random_seed(seed)
         tmp = out / f"try{seed}"
@@ -59,12 +62,14 @@ def reconstruct(images: Path, out: Path, max_px: int = 1600, threads: int = 4) -
         tries.append((round(squareness(rec), 3), rec.num_reg_images(), seed, rec))
         shutil.rmtree(tmp)
         print(f"mapping seed {seed}: {rec.num_reg_images()} images, squareness {tries[-1][0]} ({time.time() - t:.0f}s)", flush=True)
+        if len(tries) >= MIN_TRIES and max(tries, key=lambda x: x[:2])[0] >= SQUARE:
+            break
     score, n_img, seed, best = max(tries, key=lambda x: x[:2])
     (sparse / "0").mkdir(parents=True, exist_ok=True)
     best.write(sparse / "0")
     (out / "tries.json").write_text(json.dumps({"chosen_seed": seed, "tries": [
         {"seed": s, "squareness": q, "images": k} for q, k, s, _ in tries]}, indent=1))
-    if score < 0.2:
+    if score < SQUARE:
         print(f"WARNING: no GLOMAP run gave a square room corner (best squareness {score}); check out/colmap/tries.json")
     return best
 

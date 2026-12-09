@@ -31,7 +31,9 @@
     .bar { position: relative; height: 14px; margin-top: 6px; min-width: 160px; background: color-mix(in srgb, CanvasText 8%, transparent); border-radius: 3px; }
     .bar span { position: absolute; top: 0; height: 100%; }
     .bar .ok { background: color-mix(in srgb, var(--pass) 35%, transparent); }
-    .bar .err { top: 6px; height: 2px; background: CanvasText; }
+    .bar { margin-bottom: 14px; }
+    .bar .err { top: 4px; height: 6px; background: linear-gradient(90deg, transparent, color-mix(in srgb, CanvasText 55%, transparent), transparent); }
+    .bar .tick { top: 15px; font-size: 10px; line-height: 1; transform: translateX(-50%); color: GrayText; border-left: 1px solid GrayText; padding-left: 2px; }
     .bar .dot { width: 10px; height: 10px; top: 2px; margin-left: -5px; border-radius: 50%; background: var(--pass); border: 1px solid Canvas; }
     .bar .dot.fail { background: var(--fail); } .bar .dot.unable_to_assess { background: var(--na); }
     .topbar { position: sticky; top: 0; z-index: 10; background: Canvas; border-bottom: 1px solid color-mix(in srgb, CanvasText 15%, transparent); }
@@ -69,7 +71,7 @@
     .photo .tags { position: absolute; bottom: 2px; left: 2px; right: 2px; }
     .photo .tags .chip { background: #000b; color: white; }
     .model { display: flex; flex-wrap: wrap; gap: 12px; }
-    .model .canvas { flex: 1 1 500px; height: 72vh; min-height: 360px; border-radius: 8px; overflow: hidden; }
+    .model .stage { flex: 1 1 500px; min-width: 0; } .model .canvas { height: 64vh; min-height: 360px; border-radius: 8px; overflow: hidden; }
     .model .layers { flex: 0 1 250px; font-size: 0.9em; }
     .model label { display: flex; align-items: center; gap: 6px; margin: 3px 0; cursor: pointer; }
     .model .sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; outline: 1px solid #0004; }
@@ -78,6 +80,14 @@
     .dimlabel { background: #111418dd; color: #fff; font-size: 12px; padding: 1px 6px; border-radius: 4px; border-left: 4px solid; white-space: nowrap; }
     .dimlist { list-style: none; padding: 0; margin: 0 0 10px; }
     .dimlist button { width: 100%; text-align: left; margin: 0 0 4px; border-left: 5px solid; font-size: 0.85em; }
+    .dimlist button { display: block; } .dimlist button[aria-pressed="true"] { outline: 2px solid Highlight; }
+    .dimlist .v { display: block; font-weight: 600; }
+    .model h4 { margin: 12px 0 4px; font-size: 0.85em; }
+    .bandlabel, .datumlabel { color: #fff; font-size: 11px; padding: 0 4px; border-radius: 3px; white-space: nowrap; }
+    .bandlabel { background: #009E73cc; font-weight: 600; } .datumlabel { background: #111418aa; font-style: italic; }
+    .tour { margin-bottom: 8px; min-height: 5.5em; padding: 8px 12px; border-radius: 8px; background: #111418e6; color: #fff; font-size: 0.9em; }
+    .tour strong { display: block; font-size: 1.1em; } .tour .ttl { font-weight: 600; } .tour p { margin: 4px 0; } .tour small { color: #aab; }
+    .tour .nav { display: flex; gap: 6px; margin-top: 6px; }
     .camphoto { margin: 12px 0 0; } .camphoto img { max-height: 320px; border-radius: 6px; display: block; }
     .drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 180px; margin: 16px 0 8px; border: 2px dashed color-mix(in srgb, CanvasText 30%, transparent); border-radius: 12px; cursor: pointer; text-align: center; padding: 16px; transition: background .15s, border-color .15s; }
     .drop.over, .drop:hover { border-color: #0969da; background: color-mix(in srgb, #0969da 8%, transparent); }

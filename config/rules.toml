@@ -16,7 +16,7 @@ max_mm = 480
 
 [[check]]
 id = "02_wc_front_to_rear_wall"
-description = "The front edge of the toilet must be at least 750 mm from the ledge or wall behind it."
+description = "The front edge of the toilet must be at least 750 mm from the wall behind it (the boxed-in ledge the toilet is fixed to, if there is one)."
 clause = "5.8.6.1(b)"
 title = "Depth of toilet bowl (front edge to finished rear wall)"
 elements = ["water closet (WC)", "rear wall"]
@@ -24,7 +24,7 @@ min_mm = 750
 
 [[check]]
 id = "03_flush_control_height"
-description = "The centre of the flush button must be 800–1100 mm above the floor."
+description = "The flush button (centre of the flush plate) must be 800–1100 mm above the floor."
 clause = "5.8.6.1(f)(ii)"
 title = "Flush control height above finished floor"
 elements = ["flush control", "floor"]
@@ -42,7 +42,7 @@ max_mm = 1200
 
 [[check]]
 id = "05_bar_above_seat"
-description = "The horizontal grab bar must sit 280–300 mm above the toilet seat (top of the closed lid)."
+description = "The horizontal grab bar's centreline must sit 280–300 mm above the top of the closed toilet lid."
 clause = "5.8.2.1(b)"
 title = "Horizontal grab bar centreline above WC seat"
 elements = ["horizontal grab bar", "WC seat"]

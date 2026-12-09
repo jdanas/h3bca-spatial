@@ -16,11 +16,11 @@ type Model = {
 export const dimColor = (d: Pick<Dim, "outcome" | "near_threshold">) =>
   d.outcome === "unable_to_assess" ? "#8c959f" : d.near_threshold ? "#d29922" : d.outcome === "pass" ? "#2da44e" : "#cf222e";
 export const dimText = (d: Dim) =>
-  `${d.id} · ${d.value.toFixed(0)} ± ${d.u.toFixed(0)} mm · ${d.outcome === "pass" ? "Pass" : "Fail"}${d.near_threshold ? " (near limit)" : ""}`;
+  `${d.id} · ${d.value.toFixed(0)} ± ${d.u.toFixed(0)} mm · ${d.outcome === "pass" ? "Pass" : "Fail"}${d.near_threshold ? " (needs review)" : ""}`;
 
 const GROUP_COLOR: Record<string, number> = { "": 0x8a939c, ceramic: 0xf0f0f0, flush: 0x2f8bff, soap: 0xff40ff, bar: 0xffc800, decoy: 0x5a6068 };
 const LAYERS: [key: string, label: string, color: string][] = [
-  ["dims", "Measurements (green pass, red fail, amber near a limit)", "#2da44e"],
+  ["dims", "Measurements (green pass, red fail, amber needs human review)", "#2da44e"],
   ["points", "Sparse points (coloured by 3D label)", "#8a939c"],
   ["hull", "WC shape (visual-hull band)", "#7fd3ff"],
   ["flush", "Picked: flush plate", "#2f8bff"],
@@ -189,7 +189,7 @@ export function ModelView({ base }: { base: string }) {
       </div>
       {photo && (
         <figure className="camphoto">
-          <img src={`/api/thumb/${encodeURIComponent(photo)}`} alt={`Photo ${photo}`} />
+          <img src={base === "/out/" ? `/api/thumb/${encodeURIComponent(photo)}` : `${base}images/${encodeURIComponent(photo)}`} alt={`Photo ${photo}`} />
           <figcaption>{photo} <button onClick={() => setPhoto(undefined)}>Close</button></figcaption>
         </figure>
       )}

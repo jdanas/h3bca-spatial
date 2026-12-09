@@ -35,3 +35,12 @@ test("picker coverage: missing / thin / ok per check", () => {
   expect(d01.level).toBe("thin");
   expect(coverage(photos, new Set(["w0", "w1"]), ids).every(c => c.level === "missing")).toBe(true);
 });
+
+import { stageOf } from "./upload";
+
+test("progress: last stage in run.py's log", () => {
+  expect(stageOf("")).toBeNull();
+  expect(stageOf("== stage 1 reconstruction\n   75s\n== stage 2 chessboard scale\n")).toEqual({ step: 2, name: "chessboard scale" });
+  expect(stageOf("== stage 3a detection (YOLOE): cached\n")).toEqual({ step: 3, name: "detection (YOLOE)" });
+  expect(stageOf("== stage 5 rules + evidence\nresults: out/x")).toEqual({ step: 6, name: "rules + evidence" });
+});

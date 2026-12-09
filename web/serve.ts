@@ -1,8 +1,10 @@
-// Viewer for the pipeline output, plus a photo picker that reruns the pipeline on a subset.
+// Viewer for the pipeline output, an upload page that runs the pipeline on new photos,
+// and a photo picker that reruns it on a subset of the configured dataset.
 // Usage: bun serve.ts [output_dir]   (default: out)
-// Reads/serves only inside output_dir; subset runs go to output_dir/runs/<id>/.
+// Reads/serves only inside output_dir; uploads and subset runs go to output_dir/runs/<id>/.
 // PIPELINE_PY sets the Python command (default: the uv command from the README).
-import { mkdir, readdir, symlink } from "node:fs/promises";
+import { closeSync, openSync } from "node:fs";
+import { lstat, mkdir, readdir, rename, rm, symlink } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import index from "./index.html";
 
@@ -22,6 +24,38 @@ export function photoTags(inst: Record<string, { masks: { group: string; conf: n
   return out;
 }
 
+/** Safe file name for an uploaded photo, or null if it isn't a photo the pipeline reads.
+ *  Drops folders, macOS "._" resource forks and anything outside [A-Za-z0-9_.-]. */
+export function photoName(name: string): string | null {
+  const b = name.split(/[\\/]/).pop() ?? "";
+  return b.startsWith("._") || !/\.(jpe?g|png)$/i.test(b) ? null : b.replace(/[^\w.-]/g, "_");
+}
+
+/** dataset.toml text with each `key = ...` line set to a new value (TOML and JSON agree on numbers, strings, arrays). */
+export function setKeys(toml: string, kv: Record<string, unknown>) {
+  for (const [k, v] of Object.entries(kv)) {
+    const re = new RegExp(`^${k}\\s*=.*$`, "m");
+    if (!re.test(toml)) throw new Error(`dataset.toml has no ${k}`);
+    toml = toml.replace(re, `${k} = ${JSON.stringify(v)}`);
+  }
+  return toml;
+}
+
+/** Per-toilet settings from the upload form, or an error. Trust boundary: these end up in dataset.toml. */
+export function uploadSettings(f: FormData): { error: string } | Record<string, unknown> {
+  const n = (k: string, lo: number, hi: number, int = false) => {
+    const v = Number(f.get(k));
+    return Number.isFinite(v) && v >= lo && v <= hi && (!int || Number.isInteger(v)) ? v : null;
+  };
+  const cols = n("cols", 2, 30, true), rows = n("rows", 2, 30, true);
+  const square = n("square_mm", 5, 200), top = n("board_top_mm", 0, 300), lid = f.get("lid");
+  if (cols == null || rows == null) return { error: "Inner corners: whole numbers from 2 to 30" };
+  if (square == null) return { error: "Square size: 5–200 mm" };
+  if (top == null) return { error: "Board top above floor: 0–300 mm" };
+  if (lid !== "closed" && lid !== "raised") return { error: "Lid: closed or raised" };
+  return { inner_corners: [cols, rows], square_mm: square, board_top_above_floor_mm: top, lid };
+}
+
 const photoNum = (n: string) => Number(n.match(/(\d+)\.\w+$/)?.[1] ?? 0);
 
 if (import.meta.main) {
@@ -33,6 +67,13 @@ if (import.meta.main) {
   const rawDir = resolve(ROOT, ds.images.dir);
   const json = async (p: string) => { const f = Bun.file(p); return (await f.exists()) ? f.json() : null; };
   let running: { id: string; proc: Bun.Subprocess } | null = null;
+  let preparing = false; // an upload is being unpacked; no second run may start meanwhile
+  const busy = () => (running ? `Run ${running.id} is still going` : preparing ? "Another upload is being prepared" : null);
+  const newRun = async () => {
+    const id = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+    await mkdir(`${out}/runs/${id}/images`, { recursive: true });
+    return { id, d: `${out}/runs/${id}` };
+  };
 
   const listPhotos = async () =>
     (await readdir(rawDir).catch(() => [])).filter(n => /\.(jpe?g|png)$/i.test(n)).sort((a, b) => photoNum(a) - photoNum(b));
@@ -46,15 +87,27 @@ if (import.meta.main) {
     }));
   }
 
+  /** Writes the run's dataset.toml (photos in d/images, plus any settings) and starts run.py on it. */
+  async function launch(id: string, d: string, settings: Record<string, unknown> = {}) {
+    const dsText = await Bun.file(dsPath).text(); // reread: config edits apply without a server restart
+    await Bun.write(`${d}/dataset.toml`, setKeys(dsText, { dir: `${d}/images`, ...settings }));
+    // One append-mode fd for both streams: two separate opens each write from offset 0, and COLMAP's stderr
+    // overwrote run.py's "== stage" lines that the upload page reads progress from
+    const log = openSync(`${d}/log.txt`, "a");
+    const proc = Bun.spawn([...PY, "run.py", `${d}/dataset.toml`, "config/rules.toml", d], { cwd: ROOT, stdout: log, stderr: log });
+    running = { id, proc };
+    proc.exited.then(async code => {
+      closeSync(log);
+      await Bun.write(`${d}/exit.json`, JSON.stringify({ code }));
+      if (running?.id === id) running = null;
+    });
+  }
+
   async function startRun(picked: string[]) {
-    const id = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-    const d = `${out}/runs/${id}`;
-    await mkdir(`${d}/images`, { recursive: true });
+    const { id, d } = await newRun();
     await mkdir(`${d}/segment`, { recursive: true });
     for (const n of picked) await symlink(`${rawDir}/${n}`, `${d}/images/${n}`);
     await Bun.write(`${d}/picks.json`, JSON.stringify(picked));
-    const dsText = await Bun.file(dsPath).text(); // reread: config edits apply without a server restart
-    await Bun.write(`${d}/dataset.toml`, dsText.replace(/^dir\s*=.*$/m, `dir = ${JSON.stringify(`${d}/images`)}`));
     // Reuse the full run's YOLOE detections (per photo, so a subset is exact): skips stage 3a and the model download.
     const inst = await json(`${out}/segment/instances.json`);
     if (inst) {
@@ -63,18 +116,47 @@ if (import.meta.main) {
       }]));
       await Bun.write(`${d}/segment/instances.json`, JSON.stringify(sub));
     }
-    const log = Bun.file(`${d}/log.txt`);
-    const proc = Bun.spawn([...PY, "run.py", `${d}/dataset.toml`, "config/rules.toml", d], { cwd: ROOT, stdout: log, stderr: log });
-    running = { id, proc };
-    proc.exited.then(async code => {
-      await Bun.write(`${d}/exit.json`, JSON.stringify({ code }));
-      if (running?.id === id) running = null;
-    });
+    await launch(id, d);
     return id;
+  }
+
+  /** Uploaded photos and zips → d/images (photos only, unique safe names), then a full run with the form's settings. */
+  async function startUpload(files: File[], settings: Record<string, unknown>) {
+    const { id, d } = await newRun();
+    const names: string[] = [];
+    const add = async (name: string, write: (to: string) => Promise<unknown>) => {
+      const safe = photoName(name);
+      if (!safe) return;
+      const n = names.includes(safe) ? `${names.length}_${safe}` : safe; // same name in two folders
+      await write(`${d}/images/${n}`);
+      names.push(n);
+    };
+    for (const f of files) {
+      if (!/\.zip$/i.test(f.name)) { await add(f.name, to => Bun.write(to, f)); continue; }
+      const zip = `${d}/upload.zip`, tmp = `${d}/unzipped`;
+      await Bun.write(zip, f);
+      // -j: no folders, so no ../ or symlinked-folder escapes; -n: never overwrite, so nothing is written through a symlink.
+      // ponytail: -j -n keeps only the first of two same-named photos in different zip folders
+      await Bun.spawn(["unzip", "-j", "-n", "-qq", zip, "-d", tmp], { stdout: "ignore", stderr: "ignore" }).exited;
+      for (const n of await readdir(tmp).catch(() => [])) {
+        if ((await lstat(`${tmp}/${n}`)).isFile()) await add(n, to => rename(`${tmp}/${n}`, to));
+      }
+      await rm(tmp, { recursive: true, force: true });
+      await rm(zip, { force: true });
+    }
+    if (names.length < 3) {
+      await rm(d, { recursive: true, force: true });
+      return { error: `Found ${names.length} JPEG/PNG photos; the 3D model needs many overlapping photos (the sample set has 116)` };
+    }
+    await Bun.write(`${d}/picks.json`, JSON.stringify(names));
+    await launch(id, d, settings);
+    return { id };
   }
 
   const server = Bun.serve({
     port: Number(process.env.PORT ?? 3000),
+    maxRequestBodySize: 4 * 1024 ** 3, // a phone's photo set as a zip; local use only
+    idleTimeout: 255, // seconds: unpacking a big zip can take a while
     routes: {
       "/": index,
       "/out/*": async req => {
@@ -111,13 +193,36 @@ if (import.meta.main) {
       "/api/runs": {
         GET: async () => Response.json(await runs()),
         POST: async req => {
-          if (running) return Response.json({ error: `Run ${running.id} is still going` }, { status: 409 });
+          const b = busy();
+          if (b) return Response.json({ error: b }, { status: 409 });
           const all = new Set(await listPhotos());
           const picked = ((await req.json().catch(() => ({}))).photos ?? []) as unknown[];
           // Trust boundary: only names from the photo folder, so nothing else ends up in a path
           if (!picked.length || !picked.every(n => typeof n === "string" && all.has(n)))
             return Response.json({ error: "Send {photos: [names from /api/photos]}" }, { status: 400 });
           return Response.json({ id: await startRun([...new Set(picked as string[])]) });
+        },
+      },
+      "/api/upload": {
+        // The form's defaults: this dataset's settings, as a starting point for the next toilet
+        GET: () => Response.json({
+          cols: ds.chessboard.inner_corners[0], rows: ds.chessboard.inner_corners[1], square_mm: ds.chessboard.square_mm,
+          board_top_mm: ds.chessboard.board_top_above_floor_mm, lid: ds.elements.lid,
+        }),
+        POST: async req => {
+          const b = busy();
+          if (b) return Response.json({ error: b }, { status: 409 });
+          preparing = true;
+          try {
+            const form = await req.formData();
+            const settings = uploadSettings(form);
+            if ("error" in settings) return Response.json(settings, { status: 400 });
+            const files = form.getAll("photos").filter((f): f is File => f instanceof File);
+            const r = await startUpload(files, settings);
+            return Response.json(r, { status: "error" in r ? 400 : 200 });
+          } finally {
+            preparing = false;
+          }
         },
       },
     },

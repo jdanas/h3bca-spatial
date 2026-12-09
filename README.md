@@ -6,17 +6,17 @@ Measures five BCA 2025 Chapter 5 checks from ordinary photos of an accessible to
 
 | Check | Clause | Measured | Limit | Outcome |
 |---|---|---|---|---|
-| 01 WC centreline to side wall | 5.8.6.1(a) | 463 ± 10 mm | 460–480 | pass, **near threshold** |
-| 02 WC front edge to rear wall | 5.8.6.1(b) | 508 ± 10 mm | ≥ 750 | **fail** |
-| 03 Flush control height | 5.8.6.1(f)(ii) | 1044 ± 52 mm | 800–1100 | pass |
-| 04 Soap control height | 5.8.3.1(b)(ii) | 1049 ± 55 mm | 900–1200 | pass |
-| 05 Horizontal grab bar above seat | 5.8.2.1(b) | 287 ± 10 mm | 280–300 | pass, **near threshold** |
+| 01 WC centreline to side wall | 5.8.6.1(a) | 463 ± 9 mm | 460–480 | pass, **needs human review** |
+| 02 WC front edge to rear surface (ledge) | 5.8.6.1(b) | 514 ± 10 mm | ≥ 750 | **fail** |
+| 03 Flush button centre height | 5.8.6.1(f)(ii) | 1049 ± 52 mm | 800–1100 | pass, **needs human review** |
+| 04 Soap dispenser lowest point height | 5.8.3.1(b)(ii) | 1002 ± 18 mm | 900–1200 | pass |
+| 05 Horizontal grab bar above closed-lid top | 5.8.2.1(b) | 268 ± 8 mm | 280–300 | **fail** |
 
-These are the current results. v0.1.0 had 05 at 294 ± 12 (tube mid-height, since replaced by a circle fit that removes an upward bias of up to ~r/2) and the scale at 180.3 ± 1.5% (board height from 1–2 sparse points, since replaced by a configured board height; see §5).
+These are the current results, with the assessor's clarifications applied (§8). Before them, 04 was 1049 ± 55 (push-pad at 25% of the dispenser height) and 05 was 287 ± 10, a pass (seat top = lid top − an assumed 20 mm lid thickness). v0.1.0 had 05 at 294 ± 12 (tube mid-height, since replaced by a circle fit that removes an upward bias of up to ~r/2) and the scale at 180.3 ± 1.5% (board height from 1–2 sparse points, since replaced by a configured board height; see §5).
 
 Prebuilt 3D model, results and evidence for this dataset: `h3bca-outputs.zip` in the [v0.1.0 release](https://github.com/jdanas/h3bca-spatial/releases/tag/v0.1.0) (`out/` is not in git).
 
-"Near threshold" means the value ± u crosses a limit, so the outcome rests on the point estimate. Read 01 and 05 as unresolved at this accuracy, not as clear passes.
+"Needs human review" (`near_threshold` in results.json) means the value ± u reaches a limit, so the pass or fail rests on the point estimate alone. Read 01 and 03 as unresolved at this accuracy, not as clear passes.
 
 ## Run
 
@@ -44,13 +44,16 @@ The pipeline's output is `out/results.json`, `out/results.csv` and `out/evidence
 
     python -m http.server 8000
 
-and open http://localhost:8000/web/dist/ . Build the page once first (`bun install --cwd web && bun run --cwd web build`); it only reads `out/`.
+and open http://localhost:8000/web/dist/#results . Build the page once first (`bun install --cwd web && bun run --cwd web build`); it only reads `out/`.
 
-To pick a subset of photos and rerun the checks on just those, use the Bun server instead (`bun install --cwd web` once):
+### Checking a new toilet from the browser
+Use the Bun server instead (`bun install --cwd web` once):
 
     bun web/serve.ts out
 
-and open http://localhost:3000/#pick . Each photo shows what the detector found in it, and a table shows, per check, whether the picked photos still cover what it needs (chessboard, WC, flush, soap, bar). **Run** writes `out/runs/<id>/` (reusing the full run's detections, so only reconstruction onward reruns) and links to its results. A single photo cannot be judged alone: every check needs the 3D model. `PIPELINE_PY` overrides the Python command (default: the `uv run` line above). Thumbnails use macOS `sips`; elsewhere the full photos are shown.
+and open http://localhost:3000 . Drop the photos of one toilet on the page: a folder, a zip, or the photos themselves (JPEG/PNG; other files are ignored). Fill in that toilet's chessboard inner corners, square size, board height above the floor, and whether the WC lid is closed. These are written into the run's own copy of `config/dataset.toml`; every other setting comes from that file. **Check compliance** copies the photos into `out/runs/<id>/images/`, runs all five stages (about 3–5 minutes, plus a one-off weights download), shows which stage it is on, and then opens that run's results and 3D model. One run at a time; a failed run shows the end of its log. Same-named photos in different folders of one zip keep only the first.
+
+To pick a subset of the configured photos (`data/raw/`) and rerun the checks on just those, open http://localhost:3000/#pick . Each photo shows what the detector found in it, and a table shows, per check, whether the picked photos still cover what it needs (chessboard, WC, flush, soap, bar). **Run** writes `out/runs/<id>/` (reusing the full run's detections, so only reconstruction onward reruns) and links to its results. A single photo cannot be judged alone: every check needs the 3D model. `PIPELINE_PY` overrides the Python command (default: the `uv run` line above). Thumbnails use macOS `sips`; elsewhere the full photos are shown.
 
 The **3D model** page (http://localhost:3000/#model, or `#model` on a subset run's results) shows the sparse cloud coloured by 3D label, the WC hull band, the picked elements, the fitted walls and the camera positions, from `model.json` (written by stage 5). Click a camera to see its photo.
 
@@ -71,10 +74,10 @@ The checks have narrow windows (01 and 05 are 20 mm wide), so every value carrie
 | # | Clause | Requirement | How it is measured |
 |---|---|---|---|
 | 01 | 5.8.6.1(a) | WC centreline 460–480 mm from the side wall | Midpoint of the WC's extent across the side-wall normal (p0.5–p99.5 of the visual hull, in a 120 mm band below the lid top) |
-| 02 | 5.8.6.1(b) | WC front edge ≥ 750 mm from the finished rear wall | p99.5 of the hull's distance from the rear surface |
-| 03 | 5.8.6.1(f)(ii) | Flush control 800–1100 mm above the floor | Centre of the flush-plate points' height range (p5–p95) |
-| 04 | 5.8.3.1(b)(ii) | Soap control 900–1200 mm above the floor | Dispenser bottom + 0.25 × its height (the push-pad) |
-| 05 | 5.8.2.1(b) | Horizontal grab bar centreline 280–300 mm above the seat | Bar axis height (circle of the tube radius fitted to the bar points' cross-section) − seat top (lid top − lid thickness, or measured directly when `lid = "raised"`) |
+| 02 | 5.8.6.1(b) | WC front edge ≥ 750 mm from the finished rear wall | p99.5 of the hull's distance from the rear surface (the ledge face, when there is one) |
+| 03 | 5.8.6.1(f)(ii) | Flush control 800–1100 mm above the floor | Centre of the flush-plate points' height range (p5–p95), taken as the button centre |
+| 04 | 5.8.3.1(b)(ii) | Soap control 900–1200 mm above the floor | Lowest point of the dispenser (p5 of its points' heights) |
+| 05 | 5.8.2.1(b) | Horizontal grab bar centreline 280–300 mm above the seat | Bar axis height (circle of the tube radius fitted to the bar points' cross-section) − top of the closed lid (or the seat top, measured directly, when `lid = "raised"`) |
 
 Together they use every reference the frame provides: side wall, rear surface, floor and seat.
 
@@ -135,10 +138,10 @@ photos ─► 3a YOLOE masks ─► 3b vote mask labels onto 3D points (≥ 2 vi
 |---|---|
 | 01, 02 | Voxel size (5 mm) |
 | 03 | Quarter of the plate's height range |
-| 04 | The push-pad offset itself |
-| 05 | Bar circle-fit rms ⊕ lid-thickness σ (8 mm); 5 mm instead of the lid term when the seat is measured (`lid = "raised"`) |
+| 04 | Spread of the dispenser's lowest points (p0 to p5), at least the voxel size (5 mm) |
+| 05 | Bar circle-fit rms ⊕ 5 mm for the lid (or seat) top |
 
-- **pass** if `[v − k·u, v + k·u]` lies inside the limits; **fail** if it lies wholly outside. Otherwise the point estimate decides and `near_threshold: true` is set. `k = 1` (`config/rules.toml`).
+- **pass** if `[v − k·u, v + k·u]` lies inside the limits; **fail** if it lies wholly outside. Otherwise the point estimate decides and `near_threshold: true` is set, shown as "needs human review". `k = 1` (`config/rules.toml`), kept deliberately: at `k = 2` check 05 (268 ± 8 against ≥ 280) would also be flagged for review instead of failing outright.
 - **unable_to_assess** with a reason when an element or plane is not found (no WC, no side wall, no rear surface, no bar). The other checks still run.
 
 ### 7. Validation
@@ -156,10 +159,13 @@ No ground truth was available, so validation is layered.
 
 ### 8. Assumptions
 
-- **Rear surface for 02:** the face the WC is fixed to is taken as the finished rear wall. Here that is a boxed-in ledge, 177 mm in front of the tiled wall. When there is a ledge, the note in results.json gives the full-height wall value (686 mm here), which also fails.
-- **Seat height for 05:** the lid is closed in every photo (`lid = "closed"`). Seat top = lid top − 20 mm (`lid_thickness_mm`, σ 8 mm). A different lid changes 05 one-for-one. For photos with the lid raised, set `lid = "raised"`: the seat top is then the densest 10 mm height layer of the WC points (tested on synthetic data only).
-- **Soap control for 04:** the push-pad is placed at 25% of the dispenser height from its bottom (`soap_control_frac`).
-- **Flush control for 03:** the button is at the plate centre.
+The assessor clarified four points; each is applied as stated and listed on the results page.
+
+- **Rear surface for 02 (assessor):** measure to the face of the boxed-in ledge at the back of the WC, the obstruction the clear space ends at. Here the ledge is 177 mm in front of the tiled wall. The note in results.json still gives the full-height wall value (687 mm here), which also fails. With no ledge, 02 measures to the wall the WC is fixed to.
+- **Seat height for 05 (assessor):** finished floor to the top of the closed lid. No lid thickness is subtracted, so 05 reads about 20 mm less than with the earlier assumption (seat = lid top − 20 mm), and fails. The lid top is the median of the upper half of the WC's sparse points, σ 5 mm. For photos with the lid raised, `lid = "raised"` measures the seat top instead (densest 10 mm height layer; synthetic tests only).
+- **Flush control for 03 (assessor):** finished floor to the centre of the button. The button is taken to sit at the centre of the flush plate; the detector finds the plate, not the button.
+- **Soap control for 04 (assessor):** finished floor to the lowest point of the dispenser, taken as the 5th percentile of its points' heights, so one stray point below it doesn't set the value. Sparse points can miss the very bottom edge, so this may read a few mm high.
+- **Close to a limit (assessor):** when the value ± 1σ reaches a limit, the result keeps its pass or fail but is flagged "uncertain: needs human review".
 - **Chessboard:** 19.6 ± 0.3 mm squares, lying on the floor.
 
 ### 9. Limitations
@@ -175,7 +181,7 @@ No ground truth was available, so validation is layered.
 ### 10. Improvements, in order of value
 
 1. **Measure the chessboard with a calliper**, or get the full-resolution reference photo. That cuts the dominant error from ±1.7% to ~0.3% and would likely settle 01.
-2. **Capture guidance:** two or more board placements, one near the WC, from views ≥ 10° apart, plus a set with the lid raised, run with `lid = "raised"`. This removes the lid-thickness assumption from 05.
+2. **Capture guidance:** two or more board placements, one near the WC, from views ≥ 10° apart, and a close-up of the flush plate so the button itself (not the plate centre) can be located.
 3. **Repeatability study:** rerun on random 80% photo subsets and report the spread per check as an empirical `u`.
 4. **Export the room-frame model** (sparse cloud + WC hull in mm) as one PLY for checking against ground truth.
 5. **A detector fine-tuned on bathroom fittings,** if open-vocabulary prompts miss elements on new data.

@@ -99,8 +99,6 @@ def elevation(E, F, M, path):
             c.dots(sd(P, F["side"]), P[:, 2], col, 2 if k == "wc_hull_band" else 4)
     wc = M.get("_wc", {})
     labels = []
-    if wc.get("lid") == "closed":
-        labels.append((wc["top_mm"], f"lid top {wc['top_mm']:.0f}", GRAY, 1250, 8))
     for key, name, col, el in (("03_flush_control_height", "03 flush control", BLUE, "flush"),
                                ("04_soap_control_height", "04 soap control", MAGENTA, "soap")):
         v = M[key]["value_mm"]
@@ -110,7 +108,7 @@ def elevation(E, F, M, path):
     m5 = M["05_bar_above_seat"]
     if m5["value_mm"] is not None and "top_mm" in wc:
         seat = M["_bar_axis_mm"] - m5["value_mm"]
-        how = "lid - assumed thickness" if wc["lid"] == "closed" else "measured, lid raised"
+        how = "top of closed lid" if wc["lid"] == "closed" else "measured, lid raised"
         labels.append((seat, f"seat top {seat:.0f} ({how})", RED, 1250, -28))
         labels.append((M["_bar_axis_mm"], f"bar axis {M['_bar_axis_mm']:.0f}", ORANGE, 1250, 8))
         c.dim((1050, seat), (1050, M["_bar_axis_mm"]), f"05: {m5['value_mm']:.0f}", RED)
@@ -266,10 +264,16 @@ def run(rules, ds, model_dir, seg_dir, geo_dir, out):
                      "evidence": [f"evidence/{e}" for e in which[ck["id"][:2]] if e and (e in drawn or e.startswith("photo_"))]})
     model_json(rec, seg_dir, E, F, M, rows, to_room, out / "model.json")
     meta = {"k_sigma": rules["k_sigma"], "frame": F,
-            "assumptions": ["seat top = closed-lid top - lid_thickness_mm (config)" if ds["elements"]["lid"] == "closed"
-                            else "seat top measured directly: lid raised (config lid)",
-                            "soap control = dispenser bottom + soap_control_frac x height (config)",
-                            "02 rear surface = face the WC is fixed to; the full-height wall value is in the note when a ledge stands in front of it"]}
+            "assumptions": [
+                "02: measured to the face of the boxed-in ledge behind the WC, the obstruction the clear space ends at "
+                "(assessor). With no ledge, to the wall the WC is fixed to. The full-height wall value is in the note.",
+                ("05: seat height = finished floor to the top of the closed lid (assessor); no lid thickness is subtracted."
+                 if ds["elements"]["lid"] == "closed" else
+                 "05: lid raised in the photos (config lid), so the seat top is measured directly."),
+                "03: finished floor to the centre of the flush button, taken as the centre of the flush plate (assessor).",
+                "04: finished floor to the lowest point of the soap dispenser (assessor).",
+                f"Needs human review: the measured value ± {rules['k_sigma']:g}σ uncertainty reaches a limit, so the "
+                "pass or fail rests on the point estimate alone (assessor)."]}
     (out / "results.json").write_text(json.dumps({"dataset": img_dir, "scale": {"mm_per_unit": s, "rel_uncertainty": T["rel_sigma"],
                                                           "warnings": scale_warnings},
                                                 "checks": rows, "meta": meta}, indent=1))
@@ -286,7 +290,7 @@ if __name__ == "__main__":
     rules = tomllib.loads(Path(sys.argv[1]).read_text())
     ds = tomllib.loads(Path(sys.argv[2]).read_text())
     for r in run(rules, ds, *sys.argv[3:7]):
-        flag = " (near threshold)" if r["near_threshold"] else ""
+        flag = " (uncertain: needs human review)" if r["near_threshold"] else ""
         v = "n/a" if r["value"] is None else f"{r['value']:.0f} ± {r['u']:.0f} mm"
         lim = limit_text(r["limit"].get("min"), r["limit"].get("max"))
         print(f"{r['clause']:15s} {r['title'][:45]:45s} {v:16s} limit {lim:12s} -> {r['outcome'].upper()}{flag}")

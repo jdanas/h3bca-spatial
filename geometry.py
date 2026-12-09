@@ -291,10 +291,11 @@ def measure(P_wc_hull, wc_seed, flush, soap, bar, rear, rear_wall, side, cfg_el,
     H = P_wc_hull
     closed = r["lid"] == "closed"
     top = wc_top(wc_seed["pts"], r) if wc_seed is not None else None
-    seat = u_seat = None
+    # Seat top for 05 = the top surface as photographed: the closed lid's top (assessor's clarification 2: floor to
+    # top of the closed lid), or the seat itself when the lid is raised. No lid thickness is subtracted.
+    seat = top
+    u_seat = 5.0  # ponytail: half a 10 mm height layer; use the spread of the top points once there is ground truth
     if top is not None:
-        seat = top - r["lid_thickness_mm"] if closed else top
-        u_seat = r["lid_thickness_sigma_mm"] if closed else 5.0  # ponytail: half the 10 mm layer; use the layer spread once real raised-lid data exists
         out["_wc"] = {"top_mm": round(top, 1), "lid": r["lid"]}
     hull_ok = top is not None and H is not None and len(H) > 100
     why = "no WC found" if top is None else "WC visual hull failed" if not hull_ok else ""
@@ -322,15 +323,17 @@ def measure(P_wc_hull, wc_seed, flush, soap, bar, rear, rear_wall, side, cfg_el,
     if flush:
         z5, z95 = np.percentile(flush["pts"][:, 2], [5, 95])
         m("03_flush_control_height", (z5 + z95) / 2, (z95 - z5) / 4,
-          "centre of the flush-plate points (button sits at the plate centre)")
+          "centre of the flush-plate points (button sits at the plate centre)",
+          "assessor: measure to the centre of the flush button")
     else:
         m("03_flush_control_height", None, 0, "no flush plate candidate", "unable to assess")
 
     if soap:
-        z5, z95 = np.percentile(soap["pts"][:, 2], [5, 95])
-        f = r["soap_control_frac"]
-        m("04_soap_control_height", z5 + f * (z95 - z5), f * (z95 - z5),
-          f"dispenser bottom + {f:.2f} x its height (push-pad position)", "control position is an assumption")
+        # Assessor's clarification 3: floor to the dispenser's lowest point. p5, not the minimum: one stray point
+        # below the dispenser would otherwise set the value.
+        z0, z5 = np.percentile(soap["pts"][:, 2], [0, 5])
+        m("04_soap_control_height", z5, max(z5 - z0, voxel),
+          "lowest point of the soap dispenser (p5 of its points' heights)", "assessor: measure to the dispenser's lowest point")
     else:
         m("04_soap_control_height", None, 0, "no soap dispenser candidate", "unable to assess")
 
@@ -339,9 +342,8 @@ def measure(P_wc_hull, wc_seed, flush, soap, bar, rear, rear_wall, side, cfg_el,
         out["_bar_axis_mm"] = round(axis, 1)
         m("05_bar_above_seat", axis - seat, np.hypot(rms, u_seat),
           "bar axis (circle of the tube radius fitted to the tube points' cross-section) minus seat top "
-          + ("(lid top - lid thickness)" if closed else "(measured: densest height layer of the WC points, lid raised)"),
-          f"bar axis {axis:.0f} mm (fit rms {rms:.1f} mm), "
-          + (f"lid top {top:.0f} mm, lid thickness {r['lid_thickness_mm']} mm assumed" if closed else f"seat top {seat:.0f} mm"))
+          + ("(top of the closed lid, per the assessor)" if closed else "(measured: densest height layer of the WC points, lid raised)"),
+          f"bar axis {axis:.0f} mm (fit rms {rms:.1f} mm), " + (f"closed-lid top {seat:.0f} mm" if closed else f"seat top {seat:.0f} mm"))
     else:
         m("05_bar_above_seat", None, 0, "no WC found" if seat is None else "no horizontal grab bar found", "unable to assess")
     return out

@@ -79,6 +79,17 @@
     .dimlist { list-style: none; padding: 0; margin: 0 0 10px; }
     .dimlist button { width: 100%; text-align: left; margin: 0 0 4px; border-left: 5px solid; font-size: 0.85em; }
     .camphoto { margin: 12px 0 0; } .camphoto img { max-height: 320px; border-radius: 6px; display: block; }
+    .drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 180px; margin: 16px 0 8px; border: 2px dashed color-mix(in srgb, CanvasText 30%, transparent); border-radius: 12px; cursor: pointer; text-align: center; padding: 16px; transition: background .15s, border-color .15s; }
+    .drop.over, .drop:hover { border-color: #0969da; background: color-mix(in srgb, #0969da 8%, transparent); }
+    .drop:focus-within { outline: 2px solid #0969da; outline-offset: 2px; }
+    .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    .drop span { color: GrayText; }
+    fieldset { border: 1px solid color-mix(in srgb, CanvasText 15%, transparent); border-radius: 8px; margin: 16px 0; padding: 8px 16px 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 24px; }
+    fieldset label { display: flex; flex-direction: column; gap: 4px; font-weight: 500; }
+    fieldset small { color: GrayText; font-weight: 400; }
+    fieldset input, fieldset select { font: inherit; padding: 4px 8px; border-radius: 6px; border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); background: Canvas; color: CanvasText; }
+    .pair { display: flex; align-items: center; gap: 6px; } .pair input { width: 5em; }
+    progress { width: 100%; height: 10px; margin: 12px 0 4px; accent-color: #0969da; }
   </style>
 </head>
 <body>

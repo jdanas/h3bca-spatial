@@ -40,10 +40,7 @@ basin_top_mm = [700, 950]    # a basin rim sits in this band
 max_wall_dist_mm = 100       # flush plate / soap dispenser are mounted on a wall
 min_height_mm = 300          # anything lower is floor clutter (drains)
 max_height_mm = 1500         # anything higher is not a user control (air freshener)
-lid = "closed"               # "closed": seat top = lid top - lid_thickness_mm; "raised": seat top measured directly
-lid_thickness_mm = 20        # used only when lid = "closed"
-lid_thickness_sigma_mm = 8
-soap_control_frac = 0.25     # push pad centre, as a fraction of dispenser height from its bottom
+lid = "closed"               # "closed": check 05 measures from the top of the closed lid (assessor); "raised": from the seat top
 bar_min_len_mm = 300
 bar_radius_mm = 16           # 32 mm tube
 voxel_mm = 5

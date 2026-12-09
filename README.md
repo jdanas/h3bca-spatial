@@ -14,17 +14,79 @@ Measures five BCA 2025 Chapter 5 checks from ordinary photos of an accessible to
 
 Each run redid reconstruction, scale, labelling, geometry and rules (COLMAP matching and GLOMAP are randomised, so every run builds a slightly different model: 114–115 photos, 5,621–5,659 points; the model's own units differ per run, 173.8–183.6 mm/unit, and the chessboard fixes each). The largest spread is 17 mm (02, run 2), above its ±10 mm; the others agree within 5 mm. 03 sits on the review boundary: an earlier run read 1049 ± 52, which reaches 1100 and was flagged for review. These are the current results, with the assessor's clarifications applied (§8). Before them, 04 was 1049 ± 55 (push-pad at 25% of the dispenser height) and 05 was 287 ± 10, a pass (seat top = lid top − an assumed 20 mm lid thickness). v0.1.0 had 05 at 294 ± 12 (tube mid-height, since replaced by a circle fit that removes an upward bias of up to ~r/2) and the scale at 180.3 ± 1.5% (board height from 1–2 sparse points, since replaced by a configured board height; see §5).
 
-Prebuilt 3D model, results and evidence for this dataset: `h3bca-outputs.zip` in the [v0.2.2 release](https://github.com/jdanas/h3bca-spatial/releases/tag/v0.2.2) (`out/` is not in git; it holds run 1 of the table). **Demo video:** `h3bca-demo.mp4` in the same release, a 3-minute run-through from uploading the photos to the results and the 3D model.
+Prebuilt 3D model, results and evidence for this dataset: `h3bca-outputs.zip` in the [v0.2.3 release](https://github.com/jdanas/h3bca-spatial/releases/tag/v0.2.3) (`out/` is not in git; it holds run 1 of the table). **Demo video:** `h3bca-demo.mp4` in the same release, a 3-minute run-through from uploading the photos to the results and the 3D model.
 
 "Needs human review" (`near_threshold` in results.json) means the value ± u reaches a limit, so the pass or fail rests on the point estimate alone. Read 01 and 03 as unresolved at this accuracy, not as clear passes.
 
+## What it looks like
+
+The results page: each check with its clause, value ± uncertainty, permitted range, outcome and evidence.
+
+![Results page](docs/results.png)
+
+The 3D model page: the detected room as labelled solids, with every check's dimension and permitted range.
+
+![3D model page](docs/model.png)
+
 ## Run
 
-Put the photos in `data/raw/` (set in `config/dataset.toml`), then from the project root:
+**You need:** Python 3.12, about 2 GB of free disk (PyTorch and the models), and internet on the first run: it downloads ~320 MB of detector weights, and Ultralytics pip-installs its CLIP text-encoder package. No GPU, cloud service or API key. Tested on macOS (Apple M4).
+
+### 1. Get the code and the photos
+
+1. Download **Source code (zip)** from the [latest release](https://github.com/jdanas/h3bca-spatial/releases/latest) and unzip it, or `git clone https://github.com/jdanas/h3bca-spatial.git`.
+2. Put the photos of one toilet in `data/raw/`.
+3. New toilet? Set its chessboard in `config/dataset.toml` (inner corners and square size in mm).
+
+### 2. Run the checks (about 5 minutes)
+
+**Option A: with uv** (recommended: it fetches Python 3.12 and the packages for you). From the project folder:
 
     uv run --python 3.12 --with-requirements requirements.txt python run.py
 
-Or `pip install -r requirements.txt` and `python run.py`. On first use Ultralytics downloads the YOLOE weights (`yoloe-26l-seg.pt`) and its text encoder (`mobileclip2_b.ts`).
+No uv yet? Install it: `curl -LsSf https://astral.sh/uv/install.sh | sh` (macOS/Linux) or `powershell -c "irm https://astral.sh/uv/install.ps1 | iex"` (Windows).
+
+**Option B: without uv** (plain Python 3.12 from [python.org](https://www.python.org/downloads/)).
+
+macOS / Linux:
+
+    python3.12 -m venv .venv
+    source .venv/bin/activate
+    pip install -r requirements.txt
+    python run.py
+
+Windows:
+
+    py -3.12 -m venv .venv
+    .venv\Scripts\activate
+    pip install -r requirements.txt
+    python run.py
+
+Next time, only `source .venv/bin/activate` (Windows: `.venv\Scripts\activate`) and `python run.py`. If a package is missing, `run.py` stops at once and prints the install command.
+
+### 3. Look at the results
+
+Everything is in `out/`:
+
+- `out/results.csv` and `out/results.json`: the five checks (clause, elements, value, uncertainty, limit, outcome, margin).
+- `out/evidence/`: plan and elevation drawings with the measured dimensions, plus one annotated photo per element.
+- `out/colmap/sparse/0/` and `out/scale.json`: the 3D model and its scale.
+
+To browse them in the pages shown above, install [Bun](https://bun.sh), then:
+
+    bun install --cwd web
+    bun web/serve.ts out
+
+and open http://localhost:3000 .
+
+- **Results** (`#results`): the table above.
+- **3D model** (`#model`): drag to rotate; **Step through** shows one check at a time. The sparse cloud and camera positions are layers you can turn on; click a camera to see its photo. The shapes are for reading the layout only: measurements come from the points and the WC hull.
+- **New check** (the home page): drop the photos of another toilet (a folder, a zip or the photos), fill in its chessboard, board height and whether the lid is closed, and press **Check compliance**. It runs all five stages in `out/runs/<id>/` (3–5 minutes) and opens the results. One run at a time; a failed run shows the end of its log.
+- **Photos & runs** (`#pick`): rerun the checks on a subset of `data/raw/`, to see which photos each check depends on. It reuses the full run's detections, so only reconstruction onward reruns.
+
+The browser runs the pipeline with uv if it is installed, otherwise with `.venv/bin/python` (Option B), otherwise `python3`. Set `PIPELINE_PY` to use another command (Windows: `PIPELINE_PY=.venv\Scripts\python.exe`). Photo thumbnails use macOS `sips`; elsewhere the full photos are shown.
+
+### Pipeline stages
 
 | Stage | Script | Output | Time (M4, 16 GB) |
 |---|---|---|---|
@@ -38,24 +100,7 @@ Or `pip install -r requirements.txt` and `python run.py`. On first use Ultralyti
 - Each stage runs in its own process: torch and pycolmap each bundle libomp and abort if loaded together.
 - Limits live only in `config/rules.toml`; dataset settings live in `config/dataset.toml`.
 - Tests: `python test_scale.py`, `python test_geometry.py`, `python test_report.py`.
-
-### Viewing the results (optional)
-The pipeline's output is `out/results.json`, `out/results.csv` and `out/evidence/`. To browse them in a page, run from the project root:
-
-    python -m http.server 8000
-
-and open http://localhost:8000/web/dist/#results . Build the page once first (`bun install --cwd web && bun run --cwd web build`); it only reads `out/`.
-
-### Checking a new toilet from the browser
-Use the Bun server instead (`bun install --cwd web` once):
-
-    bun web/serve.ts out
-
-and open http://localhost:3000 . Drop the photos of one toilet on the page: a folder, a zip, or the photos themselves (JPEG/PNG; other files are ignored). Fill in that toilet's chessboard inner corners, square size, board height above the floor, and whether the WC lid is closed. These are written into the run's own copy of `config/dataset.toml`; every other setting comes from that file. **Check compliance** copies the photos into `out/runs/<id>/images/`, runs all five stages (about 3–5 minutes, plus a one-off weights download), shows which stage it is on, and then opens that run's results and 3D model. One run at a time; a failed run shows the end of its log. Same-named photos in different folders of one zip keep only the first.
-
-To pick a subset of the configured photos (`data/raw/`) and rerun the checks on just those, open http://localhost:3000/#pick . Each photo shows what the detector found in it, and a table shows, per check, whether the picked photos still cover what it needs (chessboard, WC, flush, soap, bar). **Run** writes `out/runs/<id>/` (reusing the full run's detections, so only reconstruction onward reruns) and links to its results. A single photo cannot be judged alone: every check needs the 3D model. `PIPELINE_PY` overrides the Python command (default: the `uv run` line above). Thumbnails use macOS `sips`; elsewhere the full photos are shown.
-
-The **3D model** page (http://localhost:3000/#model, or `#model` on a subset run's results) lays out the detected room from `model.json` (written by stage 5): each picked element as a labelled solid over the points it was fitted to (the WC as the convex solid of its silhouette hull, the grab bar as a 32 mm tube on its fitted axis, the flush plate, soap dispenser and basin as wall-aligned boxes), the walls and ledge cut to where their points are, a floor slab, and each check's dimension with its permitted range. The sparse cloud coloured by 3D label and the camera positions are layers you can turn on; click a camera to see its photo. The shapes are for reading the layout only: measurements come from the points and the hull, not from the boxes.
+- Robustness study: `python study.py 5 0.8` reruns everything on five random 80% photo subsets (~20 min; §7).
 
 ## Technical note
 
@@ -111,7 +156,7 @@ photos ─► 3a YOLOE masks ─► 3b vote mask labels onto 3D points (≥ 2 vi
 
 ### 4. 3D model: format, scale, method
 
-- **Prebuilt copy:** `h3bca-outputs.zip` in the [v0.2.2 release](https://github.com/jdanas/h3bca-spatial/releases/tag/v0.2.2) contains the model (`model/`, with `tries.json`) and the results and evidence (`results/`, with `model.json` for the 3D view), as written by `python run.py` with the code at tag v0.2.2 (run 1 of the table).
+- **Prebuilt copy:** `h3bca-outputs.zip` in the [v0.2.3 release](https://github.com/jdanas/h3bca-spatial/releases/tag/v0.2.3) contains the model (`model/`, with `tries.json`) and the results and evidence (`results/`, with `model.json` for the 3D view), as written by `python run.py` with the code at tag v0.2.2 (run 1 of the table; v0.2.3 changes only the README and the run fallbacks, not the pipeline).
 - **Model:** `out/colmap/sparse/0/` in COLMAP binary format (cameras, images, points3D). It has 114–115 of 116 photos registered, ~5,400–5,700 sparse points, 1.2–1.6 px mean reprojection error and one shared OPENCV camera (ranges over three from-scratch runs).
   - Method: SIFT features (1600 px, 4096 per image), exhaustive matching, then GLOMAP global mapping via pycolmap.
   - GLOMAP is run with at least 3 seeds (~3 s each), and the model whose walls are most nearly perpendicular is kept (`out/colmap/tries.json`). A broken model has normal photo and point counts and normal reprojection error, which those numbers alone don't reveal, but no square room corner: sound models score 0.41–0.51 "squareness", broken ones at most 0.18. If none of the first 3 reaches 0.3, more seeds are tried, up to 30. How often a seed fails depends on the feature matches: about 1 in 10 on most runs, but 9 in 11 on one fresh run from a clean clone, where all 3 seeds of v0.2.1 failed and the scale came out 3× too large (0 of 5 checks right). The 30-seed limit keeps the odds of no sound model below 0.2% even at that rate; when it happens, a warning names `tries.json`.

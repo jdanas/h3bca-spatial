@@ -2,8 +2,9 @@
 // and a photo picker that reruns it on a subset of the configured dataset.
 // Usage: bun serve.ts [output_dir]   (default: out)
 // Reads/serves only inside output_dir; uploads and subset runs go to output_dir/runs/<id>/.
-// PIPELINE_PY sets the Python command (default: the uv command from the README).
-import { closeSync, openSync } from "node:fs";
+// PIPELINE_PY sets the Python command. Default: the uv command from the README if uv is installed, else the project's
+// .venv (README "without uv"), else python3.
+import { closeSync, existsSync, openSync } from "node:fs";
 import { lstat, mkdir, readdir, rename, rm, symlink } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import index from "./index.html";
@@ -61,7 +62,10 @@ const photoNum = (n: string) => Number(n.match(/(\d+)\.\w+$/)?.[1] ?? 0);
 if (import.meta.main) {
   const ROOT = resolve(import.meta.dir, ".."); // project root: config/, run.py
   const out = resolve(process.argv[2] ?? "out");
-  const PY = (process.env.PIPELINE_PY ?? "uv run --python 3.12 --with-requirements requirements.txt python").split(" ");
+  const venv = `${ROOT}/.venv/bin/python`; // ponytail: macOS/Linux layout; on Windows set PIPELINE_PY
+  const PY = (process.env.PIPELINE_PY ?? (Bun.which("uv") ? "uv run --python 3.12 --with-requirements requirements.txt python"
+    : existsSync(venv) ? venv : "python3")).split(" ");
+  console.log(`pipeline python: ${PY.join(" ")}`);
   const dsPath = `${ROOT}/config/dataset.toml`;
   const ds = Bun.TOML.parse(await Bun.file(dsPath).text()) as any;
   const rawDir = resolve(ROOT, ds.images.dir);

@@ -12,6 +12,7 @@ h3-viewer
 # Local clutter
 web/node_modules/
 __pycache__/
+.venv/
 .DS_Store
 .claude/settings.local.json
 .env

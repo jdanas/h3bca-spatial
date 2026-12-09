@@ -61,11 +61,18 @@ def signed_dist(p, w):
     return p[..., :2] @ w["normal"] - w["d"]
 
 
+def bounds_room(w):
+    """A wall bounds the room: more points on it than behind it ("n_behind", set in run). A plane fitted through a ledge
+    front or a grab bar has the real wall, and what is mounted on it, behind it."""
+    return w.get("n_behind", 0) < w["n_pts"]
+
+
 def ghosts(P, walls, min_height=1500, tol=30):
-    """Points behind a full-height wall: mirror reflections and mismatches."""
+    """Points behind a full-height wall that bounds the room: mirror reflections and mismatches. The height span alone
+    is not enough: stray inliers can stretch a ledge front's span past min_height."""
     bad = np.zeros(len(P), bool)
     for w in walls:
-        if w["z_range"][1] - w["z_range"][0] >= min_height:
+        if w["z_range"][1] - w["z_range"][0] >= min_height and bounds_room(w):
             bad |= signed_dist(P, w) < -tol
     return bad
 
@@ -168,7 +175,7 @@ def wall_roles(walls, wc):
     its points come closest to (p5). Not the wall nearest its centre: a deep pan's centre can be further from the rear
     surface than from the side wall, while the WC still touches the rear surface and keeps clear of the side wall.
     Rear wall: the nearest full-height wall parallel to it (the rear surface itself when there is no ledge).
-    Side wall: the nearest wall perpendicular to the rear surface.
+    Side wall: the nearest wall perpendicular to the rear surface that bounds the room (not a plane through the grab bar).
     Returns (rear, rear_wall, side); a role is None when no wall fits it (no WC -> all None)."""
     if wc is None:
         return None, None, None
@@ -179,7 +186,7 @@ def wall_roles(walls, wc):
     rear = min(front, key=lambda w: np.percentile(signed_dist(np.asarray(wc["pts"]), w), 5))
     full = [w for w in front if abs(w["normal"] @ rear["normal"]) > 0.98 and w["z_range"][1] - w["z_range"][0] > 1500]
     rear_wall = min(full, key=lambda w: signed_dist(c, w)) if full else rear
-    sides = [w for w in front if abs(w["normal"] @ rear["normal"]) < 0.17]
+    sides = [w for w in front if abs(w["normal"] @ rear["normal"]) < 0.17 and bounds_room(w)]
     side = min(sides, key=lambda w: signed_dist(c, w)) if sides else None
     return rear, rear_wall, side
 
@@ -400,6 +407,8 @@ def run(cfg, model_dir, scale_path, seg_dir, out):
     r = cfg["elements"]
     rec, P, C, groups, votes, S, to_model = load(model_dir, scale_path, seg_dir)
     walls = orient_walls(manhattan(fit_walls(P)), C)
+    for w in walls:  # for bounds_room
+        w["n_behind"] = int((signed_dist(P, w) < -30).sum())
     bad = ghosts(P, walls)
     keep = ~bad & (groups != None)  # noqa: E711
     cands = candidates(P[keep], groups[keep], votes[keep], walls)

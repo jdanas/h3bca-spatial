@@ -132,14 +132,6 @@ export function ModelView({ base }: { base: string }) {
         else mat.color = new THREE.Color(color);
         return new THREE.Points(g, mat);
       };
-      const wall = (w: Wall, color: number) => {
-        const [nx, ny] = w.normal, p = new THREE.Vector3(w.d * nx, w.d * ny, 1200);
-        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400),
-          new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }));
-        mesh.position.copy(p);
-        mesh.lookAt(p.clone().add(new THREE.Vector3(nx, ny, 0)));
-        return mesh;
-      };
       const label = (text: string, at: Vector3, cls: string, color?: string) => {
         const div = document.createElement("div");
         div.className = cls;
@@ -158,11 +150,92 @@ export function ModelView({ base }: { base: string }) {
       const grid = new THREE.GridHelper(4000, 40, 0x445060, 0x2a323c);
       grid.rotation.x = Math.PI / 2;
       const cams = cloud(m.cameras.xyz, 0x3ddc84, 6);
-      const o: Record<string, Object3D> = {
-        points: cloud(m.points, rgb, 2.5), hull: cloud(m.hull, 0x7fd3ff, 1.5, 0.35), cameras: cams, grid,
-        ...Object.fromEntries(Object.entries(m.elements).map(([k, v]) => [k, cloud(v, GROUP_COLOR[k] ?? 0xffffff, 7)])),
-        ...Object.fromEntries(Object.entries(m.walls).map(([k, w]) => [k, wall(w, parseInt(LAYERS.find(l => l[0] === k)![2].slice(1), 16))])),
+
+      // Each detected item as a labelled solid over the points it was fitted to. Box axes snap to the room's walls
+      // (the pipeline already assumes a rectangular room); sizes are the points' 5th–95th percentile extents.
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x404858, 2.2));
+      const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+      sun.position.set(1500, -2500, 4000);
+      scene.add(sun);
+      const Z = new THREE.Vector3(0, 0, 1);
+      const ref = m.walls.rear ?? m.walls.side ?? walls[0];
+      const ax1 = new THREE.Vector3(ref?.normal[0] ?? 1, ref?.normal[1] ?? 0, 0), ax2 = Z.clone().cross(ax1);
+      const vecs = (a: number[]) => Array.from({ length: a.length / 3 }, (_, i) => V3(a.slice(3 * i, 3 * i + 3)));
+      const q = (v: number[], p: number) => { const s = [...v].sort((a, b) => a - b); return s[Math.round(p * (s.length - 1))]; };
+      const span = (P: Vector3[], ax: Vector3, p = 0.05): [number, number] => { const v = P.map(x => x.dot(ax)); return [q(v, p), q(v, 1 - p)]; };
+      const atLeast = ([a, b]: [number, number], min: number): [number, number] => (b - a >= min ? [a, b] : [(a + b) / 2 - min / 2, (a + b) / 2 + min / 2]);
+      const mid = ([a, b]: [number, number]) => (a + b) / 2;
+      const solidMat = (color: number, opacity = 1) =>
+        new THREE.MeshStandardMaterial({ color, roughness: 0.55, transparent: opacity < 1, opacity, side: THREE.DoubleSide, depthWrite: opacity === 1 });
+      const outline = (mesh: InstanceType<typeof THREE.Mesh>, color = 0x000000) =>
+        mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 30), new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.6 })));
+      const part = (name: string, solid: InstanceType<typeof THREE.Mesh>, pts?: number[], color = 0xffffff) => {
+        const g = new THREE.Group();
+        g.add(solid);
+        if (pts) g.add(cloud(pts, color, 3.5));
+        const top = new THREE.Box3().setFromObject(solid);
+        g.add(label(name, new THREE.Vector3(mid([top.min.x, top.max.x]), mid([top.min.y, top.max.y]), top.max.z + 100), "partlabel")); // clear of a check's "from …" label on the top
+        return g;
       };
+      /** Box spanning [a1]·ax1 × [a2]·ax2 × [z]·Z. */
+      const box = (a1: [number, number], a2: [number, number], z: [number, number], color: number, opacity = 1) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(a1[1] - a1[0], a2[1] - a2[0], z[1] - z[0]), solidMat(color, opacity));
+        mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(ax1, ax2, Z));
+        mesh.position.copy(ax1.clone().multiplyScalar(mid(a1)).addScaledVector(ax2, mid(a2)).addScaledVector(Z, mid(z)));
+        outline(mesh);
+        return mesh;
+      };
+      /** A wall-mounted fitting: its thinnest horizontal extent is its depth out of the wall. */
+      const fitting = (P: Vector3[], color: number, depth: number, width = 60, z?: [number, number]) => {
+        const s1 = span(P, ax1), s2 = span(P, ax2), thin1 = s1[1] - s1[0] < s2[1] - s2[0];
+        return box(atLeast(s1, thin1 ? depth : width), atLeast(s2, thin1 ? width : depth), z ?? atLeast(span(P, Z), 40), color);
+      };
+      const all = vecs(m.points);
+      const o: Record<string, Object3D> = { points: cloud(m.points, rgb, 2.5), cameras: cams };
+
+      // Floor slab under the room's footprint, with the 100 mm grid on it
+      const floorBox = box(span(all, ax1, 0.01), span(all, ax2, 0.01), [-12, -2], 0x2a323c);
+      o.grid = new THREE.Group().add(floorBox, grid);
+
+      // WC: the convex solid of its silhouette hull (lid/rim band, from the photos' outlines)
+      if (m.hull.length >= 12) {
+        const { ConvexGeometry } = await import("three/examples/jsm/geometries/ConvexGeometry.js");
+        const wc = new THREE.Mesh(new ConvexGeometry(vecs(m.hull)), solidMat(0xf4f6f8, 0.92));
+        outline(wc, 0x7fd3ff);
+        o.hull = part("WC", wc);
+      }
+      const E = Object.fromEntries(Object.entries(m.elements).map(([k, v]) => [k, vecs(v)]));
+      if (E.flush) o.flush = part("Flush plate", fitting(E.flush, GROUP_COLOR.flush, 15, 120), m.elements.flush, GROUP_COLOR.flush);
+      if (E.soap) o.soap = part("Soap dispenser", fitting(E.soap, GROUP_COLOR.soap, 80, 100), m.elements.soap, GROUP_COLOR.soap);
+      if (E.basin) { // only the rim has points: draw a 180 mm deep bowl block under it
+        const top = q(E.basin.map(p => p.z), 0.95);
+        o.basin = part("Basin", fitting(E.basin, 0xdfe4ea, 300, 400, [top - 180, top]), m.elements.basin, 0xdfe4ea);
+      }
+      if (E.bar) { // 32 mm tube along its long axis, at the fitted axis height (check 05's end point) when there is one
+        const P = E.bar, s1 = span(P, ax1, 0.02), s2 = span(P, ax2, 0.02);
+        const [along, across, s] = s1[1] - s1[0] > s2[1] - s2[0] ? [ax1, ax2, s1] : [ax2, ax1, s2];
+        const z = m.dimensions?.find(d => d.id === "05")?.to[2] ?? q(P.map(p => p.z), 0.5);
+        const tube = new THREE.Mesh(new THREE.CylinderGeometry(16, 16, s[1] - s[0], 24), solidMat(GROUP_COLOR.bar)); // ponytail: 16 mm = config bar_radius_mm; export it if datasets differ
+        tube.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), along);
+        tube.position.copy(along.clone().multiplyScalar(mid(s)).addScaledVector(across, q(P.map(p => p.dot(across)), 0.5)).addScaledVector(Z, z));
+        o.bar = part("Grab bar", tube, m.elements.bar, GROUP_COLOR.bar);
+      }
+      // Walls cut to where their points are: width along the wall, floor to the top point (the ledge's top for the rear surface)
+      const WALL_NAME: Record<string, string> = { side: "Side wall", rear: "Rear surface (ledge)", rear_wall: "Tiled rear wall" };
+      for (const [k, w] of Object.entries(m.walls)) {
+        const n = new THREE.Vector3(w.normal[0], w.normal[1], 0), t = Z.clone().cross(n);
+        const near = all.filter(p => Math.abs(p.dot(n) - w.d) < 40);
+        const [t0, t1] = near.length >= 20 ? span(near, t, 0.01) : [-1200, 1200];
+        const h = near.length >= 20 ? q(near.map(p => p.z), 0.99) : 2400;
+        const color = parseInt(LAYERS.find(l => l[0] === k)![2].slice(1), 16);
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(t1 - t0, h), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
+        mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(t, Z, n));
+        mesh.position.copy(n.clone().multiplyScalar(w.d).addScaledVector(t, (t0 + t1) / 2).addScaledVector(Z, h / 2));
+        outline(mesh, color);
+        const g = new THREE.Group().add(mesh);
+        g.add(label(WALL_NAME[k] ?? k, n.clone().multiplyScalar(w.d).addScaledVector(t, (t0 + t1) / 2).addScaledVector(Z, h + 40), "partlabel"));
+        o[k] = g;
+      }
 
       // Per check: the measured line (exactly its length), the permitted range as a translucent band along it,
       // and where it is measured from. One group per check, so the tour can show one at a time.
@@ -237,7 +310,10 @@ export function ModelView({ base }: { base: string }) {
       // Camera: the overview frames the WC; each check gets a fixed view square-on to it —
       // a near-plan view for floor distances (01, 02), a wall-facing elevation for heights (03–05).
       const target = new THREE.Box3().setFromObject(m.hull.length ? o.hull : o.points).getCenter(new THREE.Vector3());
-      const home = { pos: target.clone().add(new THREE.Vector3(1800, 1800, 1400)), at: target };
+      // From inside the room facing the rear wall, offset toward the room's middle so the side wall and the fittings
+      // along the rear wall are all in view
+      const toMiddle = Math.sign(mid(span(all, ax2, 0.01)) - target.dot(ax2)) || 1;
+      const home = { pos: target.clone().addScaledVector(ax1, 2600).addScaledVector(ax2, 900 * toMiddle).addScaledVector(Z, 1500), at: target };
       ctl.target.copy(home.at);
       cam.position.copy(home.pos);
       ctl.update();

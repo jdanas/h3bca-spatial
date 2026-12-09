@@ -14,7 +14,7 @@ Measures five BCA 2025 Chapter 5 checks from ordinary photos of an accessible to
 
 Each run redid reconstruction, scale, labelling, geometry and rules (COLMAP matching and GLOMAP are randomised, so every run builds a slightly different model: 114–115 photos, 5,379–5,694 points, scale 178.9–180.3 mm/unit). The largest spread is 6 mm (02), inside each check's `u`. 03 sits on the review boundary: an earlier run read 1049 ± 52, which reaches 1100 and was flagged for review. These are the current results, with the assessor's clarifications applied (§8). Before them, 04 was 1049 ± 55 (push-pad at 25% of the dispenser height) and 05 was 287 ± 10, a pass (seat top = lid top − an assumed 20 mm lid thickness). v0.1.0 had 05 at 294 ± 12 (tube mid-height, since replaced by a circle fit that removes an upward bias of up to ~r/2) and the scale at 180.3 ± 1.5% (board height from 1–2 sparse points, since replaced by a configured board height; see §5).
 
-Prebuilt 3D model, results and evidence for this dataset: `h3bca-outputs.zip` in the [v0.2.0 release](https://github.com/jdanas/h3bca-spatial/releases/tag/v0.2.0) (`out/` is not in git; it holds run 1 of the table). **Demo video:** `h3bca-demo.mp4` in the same release, a 3-minute run-through from uploading the photos to the results and the 3D model.
+Prebuilt 3D model, results and evidence for this dataset: `h3bca-outputs.zip` in the [v0.2.1 release](https://github.com/jdanas/h3bca-spatial/releases/tag/v0.2.1) (`out/` is not in git; it holds a fresh run with the code at that tag: 464 / 508 / 1044 / 999 / 265 mm). **Demo video:** `h3bca-demo.mp4` in the same release, a 3-minute run-through from uploading the photos to the results and the 3D model.
 
 "Needs human review" (`near_threshold` in results.json) means the value ± u reaches a limit, so the pass or fail rests on the point estimate alone. Read 01 and 03 as unresolved at this accuracy, not as clear passes.
 
@@ -111,7 +111,7 @@ photos ─► 3a YOLOE masks ─► 3b vote mask labels onto 3D points (≥ 2 vi
 
 ### 4. 3D model: format, scale, method
 
-- **Prebuilt copy:** `h3bca-outputs.zip` in the [v0.2.0 release](https://github.com/jdanas/h3bca-spatial/releases/tag/v0.2.0) contains the model (`model/`, with `tries.json`) and the results and evidence (`results/`, with `model.json` for the 3D view), as written by `python run.py` with the code at tag v0.2.0 (run 1 of the table).
+- **Prebuilt copy:** `h3bca-outputs.zip` in the [v0.2.1 release](https://github.com/jdanas/h3bca-spatial/releases/tag/v0.2.1) contains the model (`model/`, with `tries.json`) and the results and evidence (`results/`, with `model.json` for the 3D view), as written by `python run.py` with the code at tag v0.2.1.
 - **Model:** `out/colmap/sparse/0/` in COLMAP binary format (cameras, images, points3D). It has 114–115 of 116 photos registered, ~5,400–5,700 sparse points, 1.2–1.5 px mean reprojection error and one shared OPENCV camera (ranges over three from-scratch runs).
   - Method: SIFT features (1600 px, 4096 per image), exhaustive matching, then GLOMAP global mapping via pycolmap.
   - GLOMAP is run with 3 seeds (~4 s each), and the model whose walls are most nearly perpendicular is kept (`out/colmap/tries.json`). About 1 run in 10 converges to a broken model with normal photo and point counts and normal reprojection error, which those numbers alone don't reveal; one of the three verification runs had one (squareness 0.0, rejected).

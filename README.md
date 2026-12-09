@@ -2,17 +2,17 @@
 
 Measures five BCA 2025 Chapter 5 checks from ordinary photos of an accessible toilet, using a chessboard on the floor for scale, and reports pass / fail / unable to assess for each with an uncertainty. Runs on a laptop CPU; the detector uses a GPU when there is one (CUDA, or Apple MPS) and falls back to CPU. No CUDA needed, no cloud service, no API keys.
 
-**Result on the supplied dataset (116 photos):**
+**Result on the supplied dataset (116 photos), three independent from-scratch runs:**
 
-| Check | Clause | Measured | Limit | Outcome |
+| Check | Clause | Measured (runs 1 / 2 / 3) | Limit | Outcome (all 3 runs) |
 |---|---|---|---|---|
-| 01 WC centreline to side wall | 5.8.6.1(a) | 463 ± 9 mm | 460–480 | pass, **needs human review** |
-| 02 WC front edge to rear surface (ledge) | 5.8.6.1(b) | 514 ± 10 mm | ≥ 750 | **fail** |
-| 03 Flush button centre height | 5.8.6.1(f)(ii) | 1049 ± 52 mm | 800–1100 | pass, **needs human review** |
-| 04 Soap dispenser lowest point height | 5.8.3.1(b)(ii) | 1002 ± 18 mm | 900–1200 | pass |
-| 05 Horizontal grab bar above closed-lid top | 5.8.2.1(b) | 268 ± 8 mm | 280–300 | **fail** |
+| 01 WC centreline to side wall | 5.8.6.1(a) | 464 / 463 / 463 ± 10 mm | 460–480 | pass, **needs human review** |
+| 02 WC front edge to rear surface (ledge) | 5.8.6.1(b) | 508 / 511 / 514 ± 10 mm | ≥ 750 | **fail** |
+| 03 Flush button centre height | 5.8.6.1(f)(ii) | 1044 / 1046 / 1046 ± 52 mm | 800–1100 | pass (upper edge 1098, 2 mm inside the limit) |
+| 04 Soap dispenser lowest point height | 5.8.3.1(b)(ii) | 1000 / 998 / 1002 ± 18 mm | 900–1200 | pass |
+| 05 Horizontal grab bar above closed-lid top | 5.8.2.1(b) | 266 / 266 / 268 ± 8 mm | 280–300 | **fail** |
 
-These are the current results, with the assessor's clarifications applied (§8). Before them, 04 was 1049 ± 55 (push-pad at 25% of the dispenser height) and 05 was 287 ± 10, a pass (seat top = lid top − an assumed 20 mm lid thickness). v0.1.0 had 05 at 294 ± 12 (tube mid-height, since replaced by a circle fit that removes an upward bias of up to ~r/2) and the scale at 180.3 ± 1.5% (board height from 1–2 sparse points, since replaced by a configured board height; see §5).
+Each run redid reconstruction, scale, labelling, geometry and rules (COLMAP matching and GLOMAP are randomised, so every run builds a slightly different model: 114–115 photos, 5,379–5,694 points, scale 178.9–180.3 mm/unit). The largest spread is 6 mm (02), inside each check's `u`. 03 sits on the review boundary: an earlier run read 1049 ± 52, which reaches 1100 and was flagged for review. These are the current results, with the assessor's clarifications applied (§8). Before them, 04 was 1049 ± 55 (push-pad at 25% of the dispenser height) and 05 was 287 ± 10, a pass (seat top = lid top − an assumed 20 mm lid thickness). v0.1.0 had 05 at 294 ± 12 (tube mid-height, since replaced by a circle fit that removes an upward bias of up to ~r/2) and the scale at 180.3 ± 1.5% (board height from 1–2 sparse points, since replaced by a configured board height; see §5).
 
 Prebuilt 3D model, results and evidence for this dataset: `h3bca-outputs.zip` in the [v0.1.0 release](https://github.com/jdanas/h3bca-spatial/releases/tag/v0.1.0) (`out/` is not in git).
 
@@ -28,7 +28,7 @@ Or `pip install -r requirements.txt` and `python run.py`. On first use Ultralyti
 
 | Stage | Script | Output | Time (M4, 16 GB) |
 |---|---|---|---|
-| 1 reconstruction (COLMAP features + GLOMAP) | `recon.py` | `out/colmap/` | ~75 s |
+| 1 reconstruction (COLMAP features + GLOMAP) | `recon.py` | `out/colmap/` | ~90 s |
 | 2 chessboard scale | `scale.py` | `out/scale.json` | ~60 s |
 | 3 detection (YOLOE) and 3D labelling | `segment.py` | `out/segment/` | ~35 s |
 | 4 room frame, elements, measurements | `geometry.py` | `out/geometry/` | ~12 s |
@@ -103,7 +103,7 @@ photos ─► 3a YOLOE masks ─► 3b vote mask labels onto 3D points (≥ 2 vi
   - Bar: a RANSAC horizontal line ≥ 300 mm long, parallel to the side wall, nearest it.
 - **Rule values are generic, never BCA limits.** They live in `config/dataset.toml` `[elements]`.
 - **Room frame:**
-  - Floor: the lowest large plane near camera-up.
+  - Floor: the best-supported plane within 15° of camera-up with almost no points below it (≤ 2%: drains, noise). A tabletop has the floor below it, and a plane tilted through the floor has half the floor below it. (Ranking by height instead once picked a plane 7° off the floor, which skewed the walls to 84° and lost the side wall and the bar.)
   - Walls: sequential RANSAC on vertical planes, kept only if within 5° of parallel or perpendicular to the main wall.
   - Mirrors: points behind a full-height wall are dropped as mirror reflections.
   - Rear surface: the face the WC hangs on, i.e. the wall its points come closest to. Side wall: the perpendicular wall nearest the WC's centre.
@@ -112,10 +112,11 @@ photos ─► 3a YOLOE masks ─► 3b vote mask labels onto 3D points (≥ 2 vi
 ### 4. 3D model: format, scale, method
 
 - **Prebuilt copy:** `h3bca-outputs.zip` in the [v0.1.0 release](https://github.com/jdanas/h3bca-spatial/releases/tag/v0.1.0) contains the model (`model/`) and the results and evidence (`results/`), as written by `python run.py` with the code at tag v0.1.0.
-- **Model:** `out/colmap/sparse/0/` in COLMAP binary format (cameras, images, points3D). It has 115 of 116 photos registered, 5,365 sparse points, 1.25 px mean reprojection error and one shared OPENCV camera.
+- **Model:** `out/colmap/sparse/0/` in COLMAP binary format (cameras, images, points3D). It has 114–115 of 116 photos registered, ~5,400–5,700 sparse points, 1.2–1.5 px mean reprojection error and one shared OPENCV camera (ranges over three from-scratch runs).
   - Method: SIFT features (1600 px, 4096 per image), exhaustive matching, then GLOMAP global mapping via pycolmap.
+  - GLOMAP is run with 3 seeds (~4 s each), and the model whose walls are most nearly perpendicular is kept (`out/colmap/tries.json`). About 1 run in 10 converges to a broken model with normal photo and point counts and normal reprojection error, which those numbers alone don't reveal; one of the three verification runs had one (squareness 0.0, rejected).
   - Incremental mapping split this dataset into two models (99 + 23 photos), which is why GLOMAP was chosen. On the 99 shared photos the two agree to 0.04% of the scene span.
-- **Units:** model units. `out/scale.json` gives **180.1 mm per unit ± 1.7%**, plus the floor plane and up vector.
+- **Units:** model units. `out/scale.json` gives **178.9–180.3 mm per unit (three runs) ± 1.7%**, plus the floor plane and up vector.
 - **Room frame:** `out/geometry/measurements.json` (`_transform`) maps model coordinates into millimetres (x, y on the floor, z = height).
 - **Elements:** `out/geometry/elements.npz` holds each element's points in that frame (WC hull band, flush, soap, bar, basin). `out/segment/labelled.ply` is the sparse cloud coloured by label, in model units (opens in CloudCompare or MeshLab).
 - **Why sparse + hull, not a dense mesh:** walls, floor and fittings are well covered by sparse points, and the only weakly textured element (the WC) is better bounded by silhouettes than by dense stereo. Dense reconstruction and VGGT-1B were tried first and were too heavy for a 16 GB laptop.
@@ -149,9 +150,10 @@ photos ─► 3a YOLOE masks ─► 3b vote mask labels onto 3D points (≥ 2 vi
 No ground truth was available, so validation is layered.
 
 - **Synthetic tests** (`test_geometry.py`): a room rotated 30° with known walls, a box WC, a cylinder bar and wall plates. All five checks are recovered within 6 mm, in the room and in its mirror image (WC and bar on the other hand). A boxed-in ledge becomes the rear surface, with the full-height wall value in the note. With `lid = "raised"` the seat top is found under a standing lid and 05 is recovered within 6 mm. For 05 only the tube's upper half has points: a plain mid-height read 10 mm high, the circle fit is within 1 mm, also with noise and stray points. Missing WC or walls give `unable_to_assess` with a reason.
-- **Synthetic scale test** (`test_scale.py`): floor fit with a decoy tabletop, oblique board, raised board (checks the 40 mm bias is removed), and grid-residual rejection.
+- **Synthetic scale test** (`test_scale.py`): floor fit with a decoy tabletop and with stray points below the floor (over 5 RANSAC seeds), oblique board, raised board (checks the 40 mm bias is removed), and grid-residual rejection.
 - **Decision-rule test** (`test_report.py`): pass, fail, near-threshold on both sides, one-sided limit, and unable_to_assess.
 - **On the real data:**
+  - Repeatability: three from-scratch runs agree within 6 mm on every check, with the same outcomes (table at the top).
   - Scale is cross-checked by two independent methods (§5).
   - Camera heights (median 1.37 m) and ceiling height (~2.5 m) are plausible.
   - Every picked element was checked by projecting its 3D points back into a photo (`out/evidence/photo_*.jpg`). The WC hull outline was checked against photos 47, 61, 103 and 108.
@@ -176,13 +178,14 @@ The assessor clarified four points; each is applied as stated and listed on the 
 - **YOLOE labels are noisy:** it calls the hand dryer "soap" and the WC lid "bar". Multi-view voting and the 3D rules absorb this here, but a new room with unusual fittings may need different prompts in `config/dataset.toml`.
 - **Untested on other real datasets.** The mirrored room, the no-ledge room and the raised lid are covered by synthetic tests only.
 - **The side wall is the perpendicular wall nearest the WC's centre,** so a toilet centred between two walls can get the wrong one. (The rear surface is the wall the WC's points come closest to, so a deep pan whose centre is nearer the side wall still keeps the right rear surface; synthetic test.)
-- **Repeatability is not yet measured.** Reruns on the same cached reconstruction moved values by under 1 mm, but no photo-subset resampling study was run.
+- **Repeatability is measured on full reruns only.** Three from-scratch runs agree within 6 mm; no photo-subset resampling study was run.
+- **Choosing among GLOMAP runs assumes a rectangular room** (as the wall filter already does). In a room with no square corner every run scores 0 and the first is kept, with a warning.
 
 ### 10. Improvements, in order of value
 
 1. **Measure the chessboard with a calliper**, or get the full-resolution reference photo. That cuts the dominant error from ±1.7% to ~0.3% and would likely settle 01.
 2. **Capture guidance:** two or more board placements, one near the WC, from views ≥ 10° apart, and a close-up of the flush plate so the button itself (not the plate centre) can be located.
-3. **Repeatability study:** rerun on random 80% photo subsets and report the spread per check as an empirical `u`.
+3. **Subset repeatability study:** rerun on random 80% photo subsets and report the spread per check as an empirical `u`.
 4. **Export the room-frame model** (sparse cloud + WC hull in mm) as one PLY for checking against ground truth.
 5. **A detector fine-tuned on bathroom fittings,** if open-vocabulary prompts miss elements on new data.
 

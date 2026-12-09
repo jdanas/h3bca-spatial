@@ -14,6 +14,13 @@ up = np.array([0.1, 0.05, 1.0]); up /= np.linalg.norm(up)  # camera-up is ~6 deg
 c0, n = fit_floor(X, up)
 assert abs(c0[2]) < 0.01 and n[2] > 0.999, (c0, n)
 
+# a few points below the floor (drain, reflections) must not tilt it: a plane through one of them and a strip of
+# floor used to count as "lower" than the floor itself (7 deg off on a real GLOMAP run, room walls skewed to 84 deg)
+low = np.c_[rng.uniform(0, 2, 30), rng.uniform(0, 2, 30), rng.uniform(-0.3, -0.05, 30)]
+for s in range(5):
+    c0, n = fit_floor(np.r_[X, low], up, seed=s)
+    assert abs(c0[2]) < 0.01 and n[2] > 0.999, (s, c0, n)
+
 # board on the floor, 20 mm squares, 3x7 inner corners, seen obliquely from a camera at 1.3 m
 sq = 0.02
 grid = np.array([[[0.6 + i * sq, 0.4 + j * sq, 0.0] for i in range(3)] for j in range(7)])

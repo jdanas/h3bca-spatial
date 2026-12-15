@@ -3,4 +3,5 @@ pycolmap==4.2.1
 ultralytics==8.4.226
 torch==2.15.0
 opencv-python-headless==5.1.0.95
+matplotlib==3.11.2  # plan and elevation drawings (also pulled in by ultralytics)
 numpy==2.5.5

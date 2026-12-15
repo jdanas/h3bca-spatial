@@ -10,6 +10,7 @@ export type Dim = {
   outcome: Outcome; near_threshold: boolean; limit: Limit;
   // added after v0.1.0; older model.json files lack them
   description?: string; clause?: string; elements?: string[]; margin?: number | null;
+  anchor?: number[]; // the fitting, when the line was moved forward to a face in front of it (e.g. a ledge)
 };
 type Model = {
   points: number[]; groups: string[]; group: number[]; hull: number[];
@@ -263,6 +264,17 @@ export function ModelView({ base }: { base: string }) {
           dot.position.copy(p);
           dot.renderOrder = 10;
           g.add(dot);
+        }
+        // Dashed leader from the line's top back to the fitting it was carried forward from
+        if (d.anchor) {
+          const c = V3(d.anchor), L = b.distanceTo(c), u = c.clone().sub(b).normalize(), n = Math.max(2, Math.round(L / 30));
+          for (let i = 0; i < n; i += 2) {
+            const t = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, L / n, 6), mat());
+            t.position.copy(b.clone().addScaledVector(u, (i + 0.5) * L / n));
+            t.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), u);
+            t.renderOrder = 10;
+            g.add(t);
+          }
         }
         // Permitted band: from + dir·[min, max], 400 mm wide. Vertical checks lie parallel to the nearest wall,
         // horizontal ones lie flat. A min-only limit gets a 150 mm strip labelled "750 min".

@@ -1,6 +1,6 @@
 """Decision rule checks. Run: python test_report.py"""
 import numpy as np
-from report import judge, dimensions, sd
+from report import judge, dimensions, sd, draw_dim, RED
 
 assert judge(470, 5, 460, 480) == ("pass", False, 10)              # interval inside
 assert judge(449, 8, 460, 480) == ("fail", False, -11)             # interval [441, 457] fully below
@@ -27,4 +27,18 @@ for i, d in D.items():
     assert abs(np.linalg.norm(np.subtract(d["to"], d["from"])) - d["value"]) < 0.2, (i, d)
 assert abs(sd(np.array(D["01"]["from"]), F["side"])) < 0.2 and abs(sd(np.array(D["02"]["from"]), F["rear"])) < 0.2
 assert D["05"]["to"][2] == 760.0 and D["03"]["from"][2] == 0
+# A fitting behind the rear surface (flush plate on the wall behind a ledge): its floor point would be inside the
+# ledge, so the line moves forward onto the rear surface, keeps its length, and remembers the fitting as its anchor
+E2 = {**E, "flush": np.array([[*(-120 * nr + 300 * ns), 1000.0], [*(-120 * nr + 300 * ns), 1020.0]])}
+d3 = {d["id"]: d for d in dimensions(E2, F, M, rows)}["03"]
+assert abs(sd(np.array(d3["from"]), F["rear"])) < 0.2 and d3["from"][2] == 0 and d3["to"][2] == 1010.0, d3
+assert abs(sd(np.array(d3["anchor"]), F["rear"]) + 70) < 0.2 and "anchor" not in D["03"], d3
+
+# Photo dimension: arrow from a to b in the dimension colour, ticks across both ends, nothing drawn far away
+img = np.zeros((800, 800, 3), np.uint8)
+draw_dim(img, (400, 600), (400, 200), "05: 268 mm", ("seat top", "bar axis"), RED)
+red = lambda x, y: tuple(img[y, x]) == RED
+assert red(400, 400) and red(400, 600) and red(400, 200), "arrow"
+assert red(350, 600) and red(450, 200), "end ticks"
+assert not img[20:80, 20:80].any(), "stray paint"
 print("test_report: all checks passed")
